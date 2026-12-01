@@ -1,35 +1,31 @@
 # Build Status — The AI Dispatcher
 
 **Last Updated:** 2026-12-01  
-**Current Phase:** M0 & M1 Complete → Ready for M2 (Dry-Run Vertical Slice)  
+**Current Phase:** M2 Built & Deployed Locally → Pending Live Phone Round-Trip Sign-Off  
 **Live X Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`)
 
 ---
 
 ## Completed Milestones
 
-### Milestone 0 — Preflight & Project Scaffolding (Complete)
-- Audited local Docker & workspace environment read-only; confirmed `signalpulse-n8n` (`61fd0ddad49d`, port `5678`) untouched and port `5679` free.
-- Verified live provider compliance & pricing constraints:
-  - Gemini Search Grounding terms prohibit automated storage/syndication (`GEMINI_SEARCH_AUTOMATION_ENABLED=false`, ADR-004).
-  - Grok `x_search` isolated behind data firewall (ADR-004).
-  - X API v2 pay-per-use pricing verified (~\$0.015 standard vs. ~\$0.20 with URL); owner approved link-free main body (ADR-005).
-- Initialized local Git repository (`main`) with remote `https://github.com/chase-sinclair/ai-dispatcher.git` (not pushed yet).
-- Created living documentation (`README.md`, `BUILD_PLAN.md`, `BUILD_STATUS.md`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, `docs/SETUP.md`), `.env.example`, `.gitignore`, `config/`, and versioned `prompts/`.
+### Milestone 0 & Milestone 1 — Preflight, Local Stack & DB Foundation (Complete)
+- Isolated `ai-dispatcher-n8n` (`docker.n8n.io/n8nio/n8n:3.4.1`) running healthy on `127.0.0.1:5679` (`signalpulse-n8n` on `5678` untouched).
+- Supabase project `ai-dispatcher` (`okuxqewwbkgdavswfwea`, Postgres 17.12, `us-west-2`): applied `001_init.sql`, `002_fix_approve_rpc_aliasing.sql`, and `003_runtime_config.sql` (14 tables in private `dispatcher` schema, RLS enabled, 0 Security Advisor lints, 9 live transactional invariants passed).
+- Seeded 5 synthetic fixture events and 6 fixture evidence records (`database/seeds/001_dev_fixtures.sql`, tagged `is_fixture = true`, `rights_status = 'fixture_only'`).
+- Verified all 3 n8n encrypted credentials live (`Supabase Dispatcher Postgres`, `Telegram Dispatcher Bot`, `Gemini Dispatcher API`), Telegram bot `@TheAIDispatcherBot`, and Gemini live model `models/gemini-3.8-flash`.
 
-### Milestone 1 — Isolated Local Stack & Database Foundation (Complete)
-- **Local n8n Stack:**
-  - Verified OCI manifest digest: `docker.n8n.io/n8nio/n8n:stable` == `3.4.1` (`sha256:393d29f84eb12056ee639bbc46ec0099a219b5f6d66bad2bde3dec8289d68212`).
-  - Deployed `ai-dispatcher-n8n` on `127.0.0.1:5679` with dedicated volume `ai-dispatcher-n8n-data` and 256-bit `N8N_ENCRYPTION_KEY` written locally to gitignored `.env`.
-  - Verified `GET http://127.0.0.1:5679/healthz` → `200 {"status":"ok"}` both initially and after `docker compose -p ai-dispatcher restart n8n`.
-  - Confirmed `signalpulse-n8n` remained `Up 2 days` on port `5678`.
-- **Supabase Postgres (`okuxqewwbkgdavswfwea`, Postgres 17.12, `us-west-2`):**
-  - Applied `database/migrations/001_init.sql` (`init_dispatcher_schema`) and `database/migrations/002_fix_approve_rpc_aliasing.sql` (`fix_approve_rpc_aliasing`).
-  - Verified 13 tables in private `dispatcher` schema with RLS enabled and 2 seeded schedule rows in `dispatcher.series_schedules`.
-  - Verified Supabase Security Advisor returned **0 security lints**.
-  - Verified **9 live transactional Postgres invariants** inside a rolled-back test block (stale v1 approval blocked after v2, fixture gate blocks non-dry-run mode, valid dry-run approval succeeds, nonce replay blocked, `SKIP LOCKED` atomic claim returns 1 then 0, immutability triggers block `UPDATE`/`DELETE` on `draft_versions` & `approvals`, dry-run completion sets `x_post_id = NULL`, non-null `x_post_id` rejected in `dry_run`).
-- **Deterministic Helpers, Fixtures & Tests:**
-  - Authored zero-dependency ES modules (`x-text.mjs`, `payload.mjs`, `url-canon.mjs`, `qa-validator.mjs`, `schedule.mjs`), synthetic fixture packet, secret scanner, and read-only Telegram/Gemini verification scripts.
+### Milestone 2 — Dry-Run Vertical Slice (Built; Ready for Phone Test)
+Built, validated (`validate_workflow`), connection-verified (`get_workflow_details`), tagged, published locally on `http://localhost:5679`, and exported as sanitized inactive JSONs in `workflows/`:
+
+| Workflow | Live n8n ID | Sanitized Export | Role |
+|---|---|---|---|
+| `02 - Draft Pipeline` | `6j8cPRyRH0bdslpQ` | `workflows/02-draft-pipeline.json` | Parameterized generate/revise pipeline (Gemini 3.8 Flash, no search grounding, deterministic QA, native Crypto SHA-256, immutable `draft_versions`, 24-char opaque Telegram buttons) |
+| `03 - Telegram Editorial Assistant` | `o07X772lwyniN6U3` | `workflows/03-telegram-editorial-assistant.json` | Single inbound webhook router (`/webhook/telegram-inbound`), strict numeric owner/chat auth, `update_id` dedup, `/digest`, `/battle`, `/pending`, `/status`, `/help`, atomic approve/reject RPCs, `View sources`, `ForceReply` revisions |
+| `04 - Safe Publisher` | `n9vSyGMDbR2iXbUX` | `workflows/04-publisher.json` | `SKIP LOCKED` atomic job claim, `DRY_RUN_COMPLETE` ledger + receipt, fail-closed live publish guard until M5 |
+| `05 - Errors and Maintenance` | `FzKLSLtWgubsRPU3` | `workflows/05-errors-maintenance.json` | Attached as `errorWorkflow` on 02/03/04; redacts secrets, logs `workflow_runs`, hourly `expire_stale_records`, alerts on `PUBLISH_UNKNOWN` |
+
+- Added local zero-tunnel Telegram long-poll bridge (`scripts/telegram-poller.mjs`, `npm run dev:telegram-poll`) forwarding `getUpdates` (`timeout=25s`) to loopback `http://127.0.0.1:5679/webhook/telegram-inbound` (ADR-003).
+- Verified fail-closed unauthorized sender smoke test against `POST http://127.0.0.1:5679/webhook/telegram-inbound` → HTTP `200`, `0` DB writes, `0` errors.
 
 ---
 
@@ -37,18 +33,17 @@
 
 | Component | Status | Notes |
 |---|---|---|
-| `ai-dispatcher-n8n` on `localhost:5679` | **Verified** | Healthy across restart; owner UI login & Instance-level MCP toggle pending user action |
-| Supabase `dispatcher` schema & RPCs | **Verified** | Applied via MCP; 0 security warnings; 9 live invariants passed |
-| Deterministic JS helpers & unit tests | **Verified** | `npm test` passing; `npm run scan:secrets` clean |
-| n8n Postgres credential (`dispatcher_n8n`) | **Untested** | Pending owner creating login role & adding credential in n8n UI |
-| Telegram bot token & owner/chat IDs | **Untested** | Ready to verify via `npm run check:telegram` once token is placed in `.env` |
-| Gemini API key & exact live model IDs | **Untested** | Ready to verify via `npm run check:gemini` once key is placed in `.env` |
-| xAI / Grok, Anthropic, OpenAI APIs | **Untested** | Deferred to M3 / M4 |
-| X OAuth 2.0 & `/2/users/me` | **Untested** | Deferred to M5 (live publishing strictly disabled) |
+| `ai-dispatcher-n8n` + MCP on `5679` | **Verified** | Healthy across restart; all 4 M2 workflows deployed and verified |
+| Supabase `dispatcher` schema + n8n Postgres cred | **Verified** | 0 security warnings; live n8n Postgres query succeeded in smoke test |
+| Gemini API + `models/gemini-3.8-flash` cred | **Verified** | Live model list verified via both `check:gemini` and n8n `explore_node_resources` |
+| Telegram bot `@TheAIDispatcherBot` | **Verified** | `getMe` verified, no conflicting webhook; awaiting owner `/start` to bind numeric user/chat IDs |
+| End-to-end phone round-trip (`/digest` → revise → stale v1 check → approve v2 → dry-run receipt) | **Next** | Unblocked as soon as owner sends `/start` to `@TheAIDispatcherBot` |
+| Live research feeds, Grok `x_search`, Claude/OpenAI bake-off | **Untested** | Deferred to M3 / M4 |
+| Live X OAuth 2.0 & `POST /2/tweets` | **Disabled** | Strictly deferred to M5 explicit owner sign-off |
 
 ---
 
-## Next Action (Milestone 2 — Dry-Run Vertical Slice)
-1. Owner completes the short onboarding steps in [docs/SETUP.md](docs/SETUP.md) (open `http://localhost:5679`, enable Instance-level MCP, sign in to Antigravity n8n plugin, add local `.env` keys for Telegram/Gemini & run `npm run check:telegram` + `npm run check:gemini`, add n8n credentials for Postgres/Telegram/Gemini).
-2. Build and import Workflows `02-draft-pipeline.json`, `03-telegram-editorial-assistant.json`, `04-publisher.json`, and `05-errors-maintenance.json` (using `DRY_RUN=true`).
-3. Run the live phone round-trip with synthetic fixtures (`/digest` → review → request revision → verify stale v1 rejected → approve v2 → mock publish receipt).
+## Next Immediate Step
+1. Owner opens `https://t.me/TheAIDispatcherBot` on phone/desktop and sends `/start`.
+2. Run `npm run check:telegram` to capture owner numeric `TELEGRAM_ALLOWED_USER_ID` and `TELEGRAM_CHAT_ID` and write them to `.env` + `dispatcher.runtime_config`.
+3. Start `npm run dev:telegram-poll` and run the full M2 phone acceptance test (`/digest`, `View sources`, `Request changes` → reply → verify stale v1 button rejected → `Approve & post` v2 → verify `DRY_RUN_COMPLETE` receipt and zero X calls).

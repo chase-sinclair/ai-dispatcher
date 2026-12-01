@@ -11,6 +11,7 @@
     "test": "node --test tests/unit/*.test.mjs",
     "scan:secrets": "node scripts/secret-scan.mjs",
     "check:telegram": "node scripts/telegram-check.mjs",
-    "check:gemini": "node scripts/gemini-check.mjs"
+    "check:gemini": "node scripts/gemini-check.mjs",
+    "dev:telegram-poll": "node scripts/telegram-poller.mjs"
   }
 }

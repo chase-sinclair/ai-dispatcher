@@ -16,10 +16,15 @@
   Defer `07-engagement-analytics.json` until post-M6 stability.
 - **Consequences:** Eliminates duplicated QA/persistence logic while preserving separate series windows, rubrics, prompts, and watermarks.
 
-## ADR-003: Telegram `getUpdates` Polling in Local Dev; Webhook in Production
-- **Context:** n8n's `Telegram Trigger` requires a public HTTPS webhook endpoint, introducing tunnel fragility across laptop sleep and widening local attack surface.
-- **Decision:** In local development, poll Telegram via `getUpdates` using a persisted `update_id` offset derived from `dispatcher.telegram_updates`. In production (M7), swap only the entry trigger to an authenticated HTTPS webhook with secret-token verification.
-- **Consequences:** Zero public exposure or tunnels required locally; identical downstream router and callback security checks in dev and prod.
+## ADR-003: Telegram Local Long-Poll Bridge -> Loopback Webhook (Zero Tunnels); HTTPS Webhook in Production
+- **Context:** n8n's `Telegram Trigger` requires a public HTTPS webhook endpoint, introducing tunnel fragility across laptop sleep and widening local attack surface. Scheduled n8n polling every 5s also generates 17,000+ idle executions/day and cannot inject `TELEGRAM_BOT_TOKEN` safely into URL paths without weakening credential hygiene.
+- **Decision:** Keep `03 - Telegram Editorial Assistant` wired to a standard `Webhook` trigger (`/webhook/telegram-inbound`) from Day 1. In local development, run `npm run dev:telegram-poll` (`scripts/telegram-poller.mjs`), which reads `TELEGRAM_BOT_TOKEN` from gitignored `.env`, long-polls Telegram `getUpdates` (`timeout=25s`), and forwards updates to loopback `http://127.0.0.1:5679/webhook/telegram-inbound`. In production (M7), stop the local poller, enable `headerAuth` (`X-Telegram-Bot-Api-Secret-Token`) on the webhook, and register Telegram's HTTPS webhook with zero downstream workflow changes.
+- **Consequences:** Sub-second phone button response time, zero public tunnels, zero idle n8n executions, and 100% identical dev/prod workflow topology.
+
+## ADR-008: Non-Secret `dispatcher.runtime_config` Table for Kill Switches & Operational Config
+- **Context:** `N8N_BLOCK_ENV_ACCESS_IN_NODE=true` is enforced in n8n v3.4.1, and exported workflow JSONs must remain portable without hardcoded personal chat IDs or model strings.
+- **Decision:** Store non-secret operational flags (`environment`, `gemini_model`, `dry_run`, `publishing_enabled`, `publish_mode`, `allow_links_in_body`, `telegram_allowed_user_id`, `telegram_chat_id`, budget caps) in `dispatcher.runtime_config` (migration `003_runtime_config.sql`). Never store API keys, tokens, or passwords in this table.
+- **Consequences:** Kill switches can be toggled atomically without restarting containers or editing workflows; workflows fail closed while owner Telegram IDs are `null`.
 
 ## ADR-004: Research Provider Compliance Firewall
 - **Context:** Gemini API Additional Terms prohibit caching, storing, syndicating, or reusing Grounding with Google Search outputs outside direct display with Search Suggestions to the submitting end user. X/xAI terms restrict retention and cross-provider redistribution of raw X post bodies.

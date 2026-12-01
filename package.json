@@ -1,0 +1,16 @@
+{
+  "name": "the-ai-dispatcher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first, human-supervised AI editorial pipeline for The AI Dispatcher on X",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "scan:secrets": "node scripts/secret-scan.mjs",
+    "check:telegram": "node scripts/telegram-check.mjs",
+    "check:gemini": "node scripts/gemini-check.mjs"
+  }
+}

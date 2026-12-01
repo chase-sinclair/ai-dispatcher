@@ -1,0 +1,43 @@
+{
+  "version": "1.0",
+  "scale": {
+    "dimension_min": 0,
+    "dimension_max": 5,
+    "total_min": 0,
+    "total_max": 100
+  },
+  "series": {
+    "general": {
+      "shortlist_threshold": 65,
+      "target_stories_min": 6,
+      "target_stories_max": 10,
+      "hard_max_stories": 12,
+      "weights": {
+        "reader_interest": 30,
+        "novelty_surprise": 25,
+        "industry_significance": 20,
+        "social_momentum": 15,
+        "practical_relevance": 10
+      }
+    },
+    "battle_labs": {
+      "shortlist_threshold": 70,
+      "core_companies": ["OpenAI", "Anthropic", "Gemini"],
+      "optional_companies": ["Meta", "Grok"],
+      "bullets_per_company_min": 1,
+      "bullets_per_company_max": 3,
+      "weights": {
+        "competitive_impact": 30,
+        "capability_advancement": 25,
+        "user_sentiment_relevance": 20,
+        "product_ecosystem_impact": 15,
+        "pricing_accessibility": 10
+      }
+    }
+  },
+  "eligible_verification_statuses": [
+    "confirmed",
+    "credible_report",
+    "attributed_anecdote"
+  ]
+}

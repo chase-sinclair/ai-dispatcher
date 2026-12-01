@@ -1,0 +1,38 @@
+# Local environment and secrets (never commit)
+.env
+.env.*
+!.env.example
+*.secret
+*.pem
+*.key
+
+# Credential exports and local tokens
+credentials/
+*credentials*.json
+*token*.json
+*.enc
+
+# Docker volumes, database dumps, and backups
+volumes/
+backups/
+*.sql.bak
+*.dump
+*.tar.gz
+
+# Logs and raw third-party provider responses
+logs/
+*.log
+raw_provider_data/
+tmp/
+
+# Node / Python local caches
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

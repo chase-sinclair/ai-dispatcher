@@ -1,0 +1,41 @@
+{
+  "version": "1.0",
+  "active_editor_provider": "gemini",
+  "search_grounding_automation_enabled": false,
+  "budget_envelope_usd": {
+    "monthly_hard_cap": 30.0,
+    "reduce_discretionary_at": 24.0,
+    "warn_at": 15.0
+  },
+  "providers": {
+    "gemini": {
+      "enabled": true,
+      "role": "m2_initial_writer_and_verifier",
+      "model_id": "TBD_VERIFY_VIA_CHECK_GEMINI",
+      "use_google_search_grounding": false
+    },
+    "anthropic": {
+      "enabled": false,
+      "role": "m4_bakeoff_candidate",
+      "model_id": "TBD_M4"
+    },
+    "openai": {
+      "enabled": false,
+      "role": "m4_bakeoff_candidate",
+      "model_id": "TBD_M4"
+    },
+    "xai": {
+      "enabled": false,
+      "role": "m3_isolated_social_lead_discovery",
+      "model_id": "TBD_M3",
+      "allow_cross_provider_raw_export": false
+    }
+  },
+  "publishing": {
+    "account_handle": "@TheAIDispatcher",
+    "has_x_premium": false,
+    "allow_links_in_body": false,
+    "default_mode": "dry_run",
+    "publishing_enabled": false
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "_notice": "Initial primary-source registry. All sources start disabled (`enabled: false`) until endpoints, feed formats, robots/terms, and fetch stability are verified in Milestone 3.",
+  "version": "1.0",
+  "sources": [
+    {
+      "source_id": "openai-news",
+      "name": "OpenAI News",
+      "source_type": "rss",
+      "url": "https://openai.com/news/rss.xml",
+      "companies": ["OpenAI"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": false
+    },
+    {
+      "source_id": "anthropic-news",
+      "name": "Anthropic News",
+      "source_type": "rss",
+      "url": "https://www.anthropic.com/news",
+      "companies": ["Anthropic"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": false
+    },
+    {
+      "source_id": "google-ai-blog",
+      "name": "Google Blog — AI",
+      "source_type": "rss",
+      "url": "https://blog.google/technology/ai/rss/",
+      "companies": ["Gemini"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": false
+    },
+    {
+      "source_id": "deepmind-blog",
+      "name": "Google DeepMind Blog",
+      "source_type": "rss",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "companies": ["Gemini"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": false
+    },
+    {
+      "source_id": "meta-ai-blog",
+      "name": "Meta AI Blog",
+      "source_type": "rss",
+      "url": "https://ai.meta.com/blog/",
+      "companies": ["Meta"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": false
+    },
+    {
+      "source_id": "xai-news",
+      "name": "xAI News",
+      "source_type": "rss",
+      "url": "https://x.ai/news",
+      "companies": ["Grok"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": false
+    },
+    {
+      "source_id": "huggingface-blog",
+      "name": "Hugging Face Blog",
+      "source_type": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "companies": ["Ecosystem"],
+      "trust_tier": "primary_research",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": false
+    },
+    {
+      "source_id": "arxiv-cs-ai",
+      "name": "arXiv cs.AI / cs.CL",
+      "source_type": "arxiv",
+      "url": "https://export.arxiv.org/api/query",
+      "companies": ["Ecosystem"],
+      "trust_tier": "primary_research",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": false
+    },
+    {
+      "source_id": "grok-x-search",
+      "name": "xAI Grok X Search (Isolated Lead Discovery)",
+      "source_type": "x_search",
+      "url": "https://api.x.ai/v1/responses",
+      "companies": ["OpenAI", "Anthropic", "Gemini", "Meta", "Grok", "Ecosystem"],
+      "trust_tier": "social_signal",
+      "rights_policy": "x_signal_isolated",
+      "allowed_operations": ["lead_discovery_only", "primary_url_extraction"],
+      "retention_days": 14,
+      "fetch_interval_minutes": 720,
+      "enabled": false
+    }
+  ]
+}

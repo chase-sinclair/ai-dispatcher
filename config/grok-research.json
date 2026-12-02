@@ -1,0 +1,256 @@
+{
+  "_notice": "Milestone 3B.3/3B.4 approved hybrid Grok social intelligence configuration. Mirrored into dispatcher.runtime_config for live n8n workflow 01b.",
+  "version": "2.0",
+  "models": {
+    "pass_a_curated": "grok-4.20-0309-non-reasoning",
+    "pass_b_exploratory": "grok-4.20-0309-reasoning",
+    "web_discovery": "grok-4.20-0309-non-reasoning"
+  },
+  "window": {
+    "rolling_hours": 48,
+    "weekly_catchup_max_hours": 168,
+    "clock_skew_future_minutes": 5
+  },
+  "retention": {
+    "store_xai_responses": false,
+    "restricted_social_lead_ttl_hours": 24,
+    "verified_non_x_evidence_days": 90
+  },
+  "cost_controls": {
+    "grok_monthly_budget_usd": 10.0,
+    "overall_monthly_budget_usd": 30.0,
+    "conservative_reserve_per_run_usd": 0.60,
+    "target_combined_run_usd": {
+      "min": 0.15,
+      "max": 0.25
+    },
+    "pass_a_max_turns": 2,
+    "pass_b_max_turns": 3,
+    "web_discovery_max_turns": 4,
+    "web_discovery_max_leads": 5,
+    "enable_image_understanding": false,
+    "enable_video_understanding": false,
+    "max_turns_cost_caveat": "max_turns bounds agentic turns only, not retrieved X post count; budget reservations account for variable post-fetch spend."
+  },
+  "model_and_product_aliases": {
+    "OpenAI": ["OpenAI", "ChatGPT", "GPT", "Codex", "OpenAI API", "Sora"],
+    "Anthropic": ["Anthropic", "Claude", "Claude Code", "Anthropic API", "Opus", "Sonnet", "Haiku"],
+    "Gemini": ["Google DeepMind", "Gemini", "Google AI Studio", "Gemma", "Veo", "NotebookLM"],
+    "Meta": ["Meta AI", "Llama", "FAIR"],
+    "Grok": ["xAI", "Grok", "xAI API"],
+    "OpenWeightsAndEcosystem": [
+      "DeepSeek",
+      "Qwen",
+      "Mistral",
+      "Kimi",
+      "GLM",
+      "Amazon Nova",
+      "Hugging Face",
+      "vLLM",
+      "Ollama",
+      "Cursor",
+      "Cline",
+      "Windsurf",
+      "MCP"
+    ]
+  },
+  "watchlist": [
+    {
+      "handle": "OpenAI",
+      "category": "official_lab",
+      "company": "OpenAI",
+      "role": "Official OpenAI account",
+      "rationale": "Immediate launches, pricing/product posts, and announcements sometimes preceding RSS.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "OpenAIDevs",
+      "category": "official_lab",
+      "company": "OpenAI",
+      "role": "Official OpenAI Developers account",
+      "rationale": "API pricing, rate-limit, SDK, and model snapshot updates often posted only on X.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "AnthropicAI",
+      "category": "official_lab",
+      "company": "Anthropic",
+      "role": "Official Anthropic account",
+      "rationale": "Critical RSS gap: Anthropic has no official newsroom RSS feed.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "claudeai",
+      "category": "official_lab",
+      "company": "Anthropic",
+      "role": "Official Claude product account",
+      "rationale": "Product updates, Claude Code features, usage limits, and rollout notices not in RSS.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "GoogleDeepMind",
+      "category": "official_lab",
+      "company": "Gemini",
+      "role": "Official Google DeepMind account",
+      "rationale": "Model releases, benchmarks, and research threads with supplemental context beyond RSS.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "AIatMeta",
+      "category": "official_lab",
+      "company": "Meta",
+      "role": "Official Meta AI account",
+      "rationale": "Critical RSS gap: Meta AI blog lacks a dedicated official RSS feed.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "xai",
+      "category": "official_lab",
+      "company": "Grok",
+      "role": "Official xAI account",
+      "rationale": "Critical RSS gap: xAI newsroom lacks a native RSS feed; launches appear on X first.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "sama",
+      "category": "executive",
+      "company": "OpenAI",
+      "role": "Sam Altman (OpenAI CEO)",
+      "rationale": "High-signal product teasers, capacity/usage-limit acknowledgments, and strategic shifts.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "demishassabis",
+      "category": "executive",
+      "company": "Gemini",
+      "role": "Demis Hassabis (Google DeepMind CEO)",
+      "rationale": "Major frontier model milestones, science breakthroughs, and competitive positioning.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "OfficialLoganK",
+      "category": "executive",
+      "company": "Gemini",
+      "role": "Logan Kilpatrick (Google AI Studio & Gemini API Product Lead)",
+      "rationale": "Frequent real-time Gemini API pricing, rate limit, model update, and developer feedback replies.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "karpathy",
+      "category": "researcher_builder",
+      "company": "Ecosystem",
+      "role": "Andrej Karpathy (AI researcher & builder)",
+      "rationale": "High-signal technical assessments of frontier models, coding workflows, and open-source tools.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "simonw",
+      "category": "researcher_builder",
+      "company": "Ecosystem",
+      "role": "Simon Willison (Independent developer & LLM observer)",
+      "rationale": "Rapid hands-on tests of new releases, pricing/benchmark tables, and primary-source links.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "emollick",
+      "category": "researcher_builder",
+      "company": "Ecosystem",
+      "role": "Ethan Mollick (Wharton professor & practical AI evaluator)",
+      "rationale": "Empirical real-world evaluations, capability shifts, and workplace/research adoption findings.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "swyx",
+      "category": "researcher_builder",
+      "company": "Ecosystem",
+      "role": "Shawn Wang (AI Engineer Summit / Latent Space)",
+      "rationale": "AI engineering trends, developer tooling debates, and ecosystem synthesis.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "ArtificialAnlys",
+      "category": "benchmarker",
+      "company": "Ecosystem",
+      "role": "Artificial Analysis (Independent model benchmarking)",
+      "rationale": "Independent intelligence, throughput, latency, and pricing benchmarks across labs.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "lmarena_ai",
+      "category": "benchmarker",
+      "company": "Ecosystem",
+      "role": "LMArena / Chatbot Arena (Blind human-preference evals)",
+      "rationale": "Live blind Elo leaderboard shifts and new model arena entries.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "METR_Evals",
+      "category": "benchmarker",
+      "company": "Ecosystem",
+      "role": "METR (Frontier autonomy & agent safety evaluations)",
+      "rationale": "Rigorous independent agentic task-horizon and frontier safety evaluation reports.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "EpochAIResearch",
+      "category": "benchmarker",
+      "company": "Ecosystem",
+      "role": "Epoch AI (Frontier benchmarks & compute research)",
+      "rationale": "Independent frontier math/science benchmarks, scaling data, and industry analyses.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "HuggingFace",
+      "category": "ecosystem_tooling",
+      "company": "Ecosystem",
+      "role": "Hugging Face (Open-weights hub)",
+      "rationale": "Major open-weights model drops, datasets, and community benchmarks.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "cline",
+      "category": "ecosystem_tooling",
+      "company": "Ecosystem",
+      "role": "Cline (Open-source coding agent)",
+      "rationale": "Front-line developer telemetry on agentic coding model quality, token burn, and API pricing.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    }
+  ],
+  "pass_b_focus_areas": [
+    "Meaningful model releases, open-weights drops, and concrete capability improvements",
+    "Independent benchmarks, head-to-head comparisons, and real-world evals",
+    "Model performance regressions, stealth quality changes, or notable reliability bugs",
+    "Pricing changes, token consumption spikes, rate limits, and usage-limit shifts",
+    "Developer frustrations, workflow migrations, and standout positive reactions",
+    "Industry drama, leadership moves, policy/safety controversies, and legal/licensing disputes",
+    "Substantive independent open-source projects, tools, and technical demonstrations",
+    "Emerging AI research breakthroughs and major story follow-ups"
+  ],
+  "noise_exclusions": [
+    "Generic self-promotion, SaaS wrapper ads, waitlist marketing, or affiliate threads",
+    "Low-value demos or cinematic videos lacking clear technical substance or reproducible details",
+    "Ambiguous unsubstantiated hype claims without concrete benchmarks, artifacts, or verifiable details",
+    "Repetitive hot-takes, quote-tweet reactions, or commentary echoing one single viral post without adding new facts",
+    "Posts published outside the exact rolling 48-hour UTC window"
+  ]
+}

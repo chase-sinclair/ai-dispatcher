@@ -22,6 +22,8 @@ services:
       EXECUTIONS_DATA_MAX_AGE: '72'
       EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
       EXECUTIONS_DATA_SAVE_ON_ERROR: ${N8N_SAVE_ON_ERROR:-none}
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: 'false'
+      NODE_OPTIONS: '--dns-result-order=ipv4first'
     volumes:
       - ai-dispatcher-n8n-data:/home/node/.n8n
     healthcheck:

@@ -7,7 +7,9 @@
     "saveDataErrorExecution": "none",
     "saveDataSuccessExecution": "none",
     "executionOrder": "v1",
-    "availableInMCP": true
+    "availableInMCP": true,
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false
   },
   "tags": [
     "ai-dispatcher",
@@ -153,7 +155,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with exp as (\n  select * from dispatcher.expire_stale_records(\n    coalesce((select (value #>> '{}')::int from dispatcher.runtime_config where key = 'approval_ttl_hours'), 24)\n  )\n), unk as (\n  select count(*)::int as unknown_jobs, coalesce(string_agg(id::text, ', '), '') as unknown_ids\n  from dispatcher.publish_jobs\n  where state = 'PUBLISH_UNKNOWN'\n)\nselect exp.*, unk.unknown_jobs, unk.unknown_ids, (select value #>> '{}' from dispatcher.runtime_config where key = 'telegram_chat_id') as chat_id\nfrom exp, unk;"
+        "query": "with exp as (\n  select * from dispatcher.expire_stale_records(\n    coalesce((select (value #>> '{}')::int from dispatcher.runtime_config where key = 'approval_ttl_hours'), 24)\n  )\n), exp_budget as (\n  update dispatcher.budget_reservations\n  set state = 'EXPIRED', reconciled_at = now()\n  where state = 'ACTIVE' and expires_at <= now()\n  returning id\n), purged_restricted as (\n  delete from dispatcher.social_leads_restricted\n  where retention_until <= now()\n  returning id\n), unk as (\n  select count(*)::int as unknown_jobs, coalesce(string_agg(id::text, ', '), '') as unknown_ids\n  from dispatcher.publish_jobs\n  where state = 'PUBLISH_UNKNOWN'\n)\nselect\n  exp.*,\n  (select count(*)::int from exp_budget) as expired_budget_reservations,\n  (select count(*)::int from purged_restricted) as purged_restricted_leads,\n  unk.unknown_jobs,\n  unk.unknown_ids,\n  (select value #>> '{}' from dispatcher.runtime_config where key = 'telegram_chat_id') as chat_id\nfrom exp, unk;"
       },
       "credentials": {
         "postgres": {

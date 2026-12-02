@@ -8,7 +8,9 @@
     "saveDataErrorExecution": "none",
     "saveDataSuccessExecution": "none",
     "executionOrder": "v1",
-    "availableInMCP": true
+    "availableInMCP": true,
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false
   },
   "tags": [
     "ai-dispatcher",

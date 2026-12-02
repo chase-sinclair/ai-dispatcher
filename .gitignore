@@ -18,6 +18,9 @@ backups/
 *.sql.bak
 *.dump
 *.tar.gz
+*.sqlite
+*.sqlite3
+*.db
 
 # Logs and raw third-party provider responses
 logs/

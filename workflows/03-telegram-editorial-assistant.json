@@ -8,7 +8,9 @@
     "saveDataErrorExecution": "none",
     "saveDataSuccessExecution": "none",
     "executionOrder": "v1",
-    "availableInMCP": true
+    "availableInMCP": true,
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false
   },
   "tags": [
     "ai-dispatcher",
@@ -107,6 +109,25 @@
         "Run Research Engine",
         "Send Research Summary"
       ]
+    },
+    {
+      "name": "Social Research Command",
+      "description": "Runs isolated 01b Grok Social Intelligence and reports pass-by-pass costs and verified vs restricted counts.",
+      "nodeNames": [
+        "Ack /research social",
+        "Run Grok Social Intelligence",
+        "Send Social Research Summary"
+      ]
+    },
+    {
+      "name": "Full Combined Research Command",
+      "description": "Runs official feeds + isolated Grok social intelligence sequentially with independent error containment.",
+      "nodeNames": [
+        "Ack /research full",
+        "Run Official Research (Full)",
+        "Run Grok Social (Full)",
+        "Send Full Research Summary"
+      ]
     }
   ],
   "nodes": [
@@ -135,7 +156,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with raw as (\n  select $1::jsonb as u\n), cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as bot_env,\n    max(case when key = 'telegram_allowed_user_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_user_id,\n    max(case when key = 'telegram_chat_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_chat_id,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as approval_ttl_hours\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    (u ->> 'update_id')::bigint as update_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'id')::bigint, (u -> 'message' -> 'from' ->> 'id')::bigint) as sender_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'is_bot')::boolean, (u -> 'message' -> 'from' ->> 'is_bot')::boolean, false) as is_bot,\n    coalesce((u -> 'callback_query' -> 'message' -> 'chat' ->> 'id')::bigint, (u -> 'message' -> 'chat' ->> 'id')::bigint) as chat_id,\n    case when u ? 'callback_query' then 'callback_query' when u ? 'message' then 'message' else 'other' end as update_type,\n    trim(coalesce(u -> 'message' ->> 'text', '')) as msg_text,\n    (u -> 'message' -> 'reply_to_message' ->> 'message_id')::bigint as reply_to_message_id,\n    u -> 'callback_query' ->> 'id' as callback_id,\n    coalesce(u -> 'callback_query' ->> 'data', '') as callback_data,\n    (u -> 'callback_query' -> 'message' ->> 'message_id')::bigint as callback_message_id,\n    coalesce(u -> 'callback_query' -> 'message' ->> 'text', '') as callback_message_text\n  from raw\n), authorized as (\n  select p.*, c.bot_env, c.account_handle, c.publish_mode, c.approval_ttl_hours\n  from parsed p\n  cross join cfg c\n  where c.allowed_user_id is not null\n    and c.allowed_chat_id is not null\n    and p.update_id is not null\n    and p.is_bot = false\n    and p.sender_id = c.allowed_user_id\n    and p.chat_id = c.allowed_chat_id\n), dedup as (\n  insert into dispatcher.telegram_updates (bot_env, update_id, chat_id, sender_id, update_type, processing_state)\n  select bot_env, update_id, chat_id, sender_id, update_type, 'PROCESSED'\n  from authorized\n  on conflict (bot_env, update_id) do nothing\n  returning update_id\n), rev_match as (\n  select t.action_nonce as rev_token_nonce, t.draft_id as rev_draft_id, d.series as rev_series, d.is_fixture as rev_is_fixture\n  from authorized a\n  join dispatcher.telegram_action_tokens t\n    on t.action_type = 'revision_prompt'\n   and t.chat_id = a.chat_id\n   and t.telegram_message_id = a.reply_to_message_id\n   and t.consumed_at is null\n   and t.expires_at > now()\n  join dispatcher.drafts d on d.id = t.draft_id\n  where a.update_type = 'message' and a.reply_to_message_id is not null and a.msg_text <> ''\n  limit 1\n)\nselect\n  a.update_id,\n  a.sender_id,\n  a.chat_id::text as chat_id,\n  a.update_type,\n  a.msg_text,\n  (a.msg_text ~* '[[:space:]]fixture([[:space:]]|$)') as req_use_fixtures,\n  (a.msg_text ~* '[[:space:]]force([[:space:]]|$)') as req_force_refresh,\n  a.callback_id,\n  a.callback_data,\n  case when a.callback_data ~ '^[arsx]:' then substring(a.callback_data from 3) else '' end as action_nonce,\n  a.callback_message_id,\n  a.callback_message_text,\n  a.account_handle,\n  a.publish_mode,\n  a.approval_ttl_hours,\n  rm.rev_token_nonce,\n  coalesce(rm.rev_draft_id, 0) as rev_draft_id,\n  coalesce(rm.rev_series, 'general') as rev_series,\n  coalesce(rm.rev_is_fixture, false) as rev_is_fixture,\n  case\n    when a.callback_data like 'a:%' then 'cb_approve'\n    when a.callback_data like 'r:%' then 'cb_revise'\n    when a.callback_data like 's:%' then 'cb_sources'\n    when a.callback_data like 'x:%' then 'cb_reject'\n    when a.msg_text ~* '^/digest([[:space:]]|@|$)' then 'cmd_digest'\n    when a.msg_text ~* '^/battle([[:space:]]|@|$)' then 'cmd_battle'\n    when a.msg_text ~* '^/research([[:space:]]|@|$)' then 'cmd_research'\n    when a.msg_text ~* '^/(status|pending|help|start)([[:space:]]|@|$)' then 'cmd_info'\n    when rm.rev_token_nonce is not null then 'reply_revision'\n    else 'ignored'\n  end as route\nfrom authorized a\njoin dedup d on d.update_id = a.update_id\nleft join rev_match rm on true;",
+        "query": "with raw as (\n  select $1::jsonb as u\n), cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as bot_env,\n    max(case when key = 'telegram_allowed_user_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_user_id,\n    max(case when key = 'telegram_chat_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_chat_id,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as approval_ttl_hours\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    (u ->> 'update_id')::bigint as update_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'id')::bigint, (u -> 'message' -> 'from' ->> 'id')::bigint) as sender_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'is_bot')::boolean, (u -> 'message' -> 'from' ->> 'is_bot')::boolean, false) as is_bot,\n    coalesce((u -> 'callback_query' -> 'message' -> 'chat' ->> 'id')::bigint, (u -> 'message' -> 'chat' ->> 'id')::bigint) as chat_id,\n    case when u ? 'callback_query' then 'callback_query' when u ? 'message' then 'message' else 'other' end as update_type,\n    trim(coalesce(u -> 'message' ->> 'text', '')) as msg_text,\n    (u -> 'message' -> 'reply_to_message' ->> 'message_id')::bigint as reply_to_message_id,\n    u -> 'callback_query' ->> 'id' as callback_id,\n    coalesce(u -> 'callback_query' ->> 'data', '') as callback_data,\n    (u -> 'callback_query' -> 'message' ->> 'message_id')::bigint as callback_message_id,\n    coalesce(u -> 'callback_query' -> 'message' ->> 'text', '') as callback_message_text\n  from raw\n), authorized as (\n  select p.*, c.bot_env, c.account_handle, c.publish_mode, c.approval_ttl_hours\n  from parsed p\n  cross join cfg c\n  where c.allowed_user_id is not null\n    and c.allowed_chat_id is not null\n    and p.update_id is not null\n    and p.is_bot = false\n    and p.sender_id = c.allowed_user_id\n    and p.chat_id = c.allowed_chat_id\n), dedup as (\n  insert into dispatcher.telegram_updates (bot_env, update_id, chat_id, sender_id, update_type, processing_state)\n  select bot_env, update_id, chat_id, sender_id, update_type, 'PROCESSED'\n  from authorized\n  on conflict (bot_env, update_id) do nothing\n  returning update_id\n), rev_match as (\n  select t.action_nonce as rev_token_nonce, t.draft_id as rev_draft_id, d.series as rev_series, d.is_fixture as rev_is_fixture\n  from authorized a\n  join dispatcher.telegram_action_tokens t\n    on t.action_type = 'revision_prompt'\n   and t.chat_id = a.chat_id\n   and t.telegram_message_id = a.reply_to_message_id\n   and t.consumed_at is null\n   and t.expires_at > now()\n  join dispatcher.drafts d on d.id = t.draft_id\n  where a.update_type = 'message' and a.reply_to_message_id is not null and a.msg_text <> ''\n  limit 1\n)\nselect\n  a.update_id,\n  a.sender_id,\n  a.chat_id::text as chat_id,\n  a.update_type,\n  a.msg_text,\n  (a.msg_text ~* '[[:space:]]fixture([[:space:]]|$)') as req_use_fixtures,\n  (a.msg_text ~* '[[:space:]]force([[:space:]]|$)') as req_force_refresh,\n  case when a.msg_text ~* '[[:space:]]official([[:space:]]|$)' then 'official_only' else 'combined' end as req_source_filter,\n  case\n    when a.msg_text ~* '[[:space:]]baseline([[:space:]]|$)' then 'v1_baseline'\n    when a.msg_text ~* '[[:space:]]refined([[:space:]]|$)' then 'v2_refined'\n    else ''\n  end as req_prompt_profile,\n  case\n    when a.msg_text ~* '[[:space:]]7d([[:space:]]|$)' then 168\n    when a.msg_text ~* '[[:space:]]72h([[:space:]]|$)' then 72\n    else 48\n  end as req_social_hours,\n  a.callback_id,\n  a.callback_data,\n  case when a.callback_data ~ '^[arsx]:' then substring(a.callback_data from 3) else '' end as action_nonce,\n  a.callback_message_id,\n  a.callback_message_text,\n  a.account_handle,\n  a.publish_mode,\n  a.approval_ttl_hours,\n  rm.rev_token_nonce,\n  coalesce(rm.rev_draft_id, 0) as rev_draft_id,\n  coalesce(rm.rev_series, 'general') as rev_series,\n  coalesce(rm.rev_is_fixture, false) as rev_is_fixture,\n  case\n    when a.callback_data like 'a:%' then 'cb_approve'\n    when a.callback_data like 'r:%' then 'cb_revise'\n    when a.callback_data like 's:%' then 'cb_sources'\n    when a.callback_data like 'x:%' then 'cb_reject'\n    when a.msg_text ~* '^/digest([[:space:]]|@|$)' then 'cmd_digest'\n    when a.msg_text ~* '^/battle([[:space:]]|@|$)' then 'cmd_battle'\n    when a.msg_text ~* '^/research[[:space:]]+social([[:space:]]|$)' then 'cmd_research_social'\n    when a.msg_text ~* '^/research[[:space:]]+full([[:space:]]|$)' then 'cmd_research_full'\n    when a.msg_text ~* '^/research([[:space:]]|@|$)' then 'cmd_research'\n    when a.msg_text ~* '^/(status|pending|help|start)([[:space:]]|@|$)' then 'cmd_info'\n    when rm.rev_token_nonce is not null then 'reply_revision'\n    else 'ignored'\n  end as route\nfrom authorized a\njoin dedup d on d.update_id = a.update_id\nleft join rev_match rm on true;",
         "options": {
           "queryReplacement": "={{ [JSON.stringify($(\"On Telegram Update\").item.json.body || $(\"On Telegram Update\").item.json)] }}"
         }
@@ -364,6 +385,52 @@
               },
               "outputKey": "cmd_research",
               "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "cmd_research_social"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "cmd_research_social",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "cmd_research_full"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "cmd_research_full",
+              "renameOutput": true
             }
           ]
         },
@@ -385,7 +452,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating In Case You Missed AI fixture draft via Gemini...\" : \"⏳ Generating In Case You Missed AI draft from verified primary sources via Gemini...\" }}",
+        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating In Case You Missed AI fixture draft via Gemini...\" : ($(\"Auth & Dedup Telegram Update\").item.json.req_source_filter === \"official_only\" ? \"⏳ Generating In Case You Missed AI draft (official sources only) via Gemini...\" : \"⏳ Generating In Case You Missed AI draft (combined official + verified social sources) via Gemini...\") }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -411,7 +478,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "02 - Draft Pipeline",
+          "value": "<02 - Draft Pipeline>",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -423,50 +490,74 @@
             "draft_id": 0,
             "feedback": "",
             "use_fixtures": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures }}",
-            "chat_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}"
+            "chat_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+            "comparison_label": "",
+            "prompt_profile": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_prompt_profile }}",
+            "source_filter": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_source_filter }}"
           },
           "schema": [
             {
-              "id": "action",
+              "display": true,
               "displayName": "action",
-              "type": "string",
+              "id": "action",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "series",
+              "display": true,
               "displayName": "series",
-              "type": "string",
+              "id": "series",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "draft_id",
+              "display": true,
               "displayName": "draft_id",
-              "type": "number",
+              "id": "draft_id",
               "required": false,
-              "display": true
+              "type": "number"
             },
             {
-              "id": "feedback",
+              "display": true,
               "displayName": "feedback",
-              "type": "string",
+              "id": "feedback",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "use_fixtures",
+              "display": true,
               "displayName": "use_fixtures",
-              "type": "boolean",
+              "id": "use_fixtures",
               "required": false,
-              "display": true
+              "type": "boolean"
             },
             {
-              "id": "chat_id",
+              "display": true,
               "displayName": "chat_id",
-              "type": "string",
+              "id": "chat_id",
               "required": false,
-              "display": true
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_filter",
+              "id": "source_filter",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "prompt_profile",
+              "id": "prompt_profile",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "comparison_label",
+              "id": "comparison_label",
+              "required": false,
+              "type": "string"
             }
           ]
         }
@@ -484,7 +575,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating AI Battle Labs fixture draft via Gemini...\" : \"⏳ Generating AI Battle Labs draft from verified primary sources via Gemini...\" }}",
+        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating AI Battle Labs fixture draft via Gemini...\" : ($(\"Auth & Dedup Telegram Update\").item.json.req_source_filter === \"official_only\" ? \"⏳ Generating AI Battle Labs draft (official sources only) via Gemini...\" : \"⏳ Generating AI Battle Labs draft (combined official + verified social sources) via Gemini...\") }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -510,7 +601,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "02 - Draft Pipeline",
+          "value": "<02 - Draft Pipeline>",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -522,50 +613,74 @@
             "draft_id": 0,
             "feedback": "",
             "use_fixtures": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures }}",
-            "chat_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}"
+            "chat_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+            "comparison_label": "",
+            "prompt_profile": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_prompt_profile }}",
+            "source_filter": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_source_filter }}"
           },
           "schema": [
             {
-              "id": "action",
+              "display": true,
               "displayName": "action",
-              "type": "string",
+              "id": "action",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "series",
+              "display": true,
               "displayName": "series",
-              "type": "string",
+              "id": "series",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "draft_id",
+              "display": true,
               "displayName": "draft_id",
-              "type": "number",
+              "id": "draft_id",
               "required": false,
-              "display": true
+              "type": "number"
             },
             {
-              "id": "feedback",
+              "display": true,
               "displayName": "feedback",
-              "type": "string",
+              "id": "feedback",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "use_fixtures",
+              "display": true,
               "displayName": "use_fixtures",
-              "type": "boolean",
+              "id": "use_fixtures",
               "required": false,
-              "display": true
+              "type": "boolean"
             },
             {
-              "id": "chat_id",
+              "display": true,
               "displayName": "chat_id",
-              "type": "string",
+              "id": "chat_id",
               "required": false,
-              "display": true
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_filter",
+              "id": "source_filter",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "prompt_profile",
+              "id": "prompt_profile",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "comparison_label",
+              "id": "comparison_label",
+              "required": false,
+              "type": "string"
             }
           ]
         }
@@ -581,7 +696,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end), 'true') as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end), 'false') as pub_enabled,\n    coalesce(max(case when key = 'gemini_model' then value #>> '{}' end), 'gemini-3.8-flash') as model\n  from dispatcher.runtime_config\n), pending as (\n  select coalesce(string_agg(format('#%s (%s v%s, %s)', id, series, current_version, status), E'\\n'), 'None') as pending_list\n  from dispatcher.drafts\n  where status in ('AWAITING_REVIEW', 'QA_PASSED', 'REVISION_REQUESTED', 'APPROVED')\n), spend as (\n  select coalesce(round(sum(cost_usd)::numeric, 4), 0) as month_usd\n  from dispatcher.usage_ledger\n  where created_at >= date_trunc('month', now())\n), unk as (\n  select count(*)::int as unknown_jobs from dispatcher.publish_jobs where state = 'PUBLISH_UNKNOWN'\n), srcs as (\n  select\n    count(*) filter (where enabled and source_type <> 'x_search')::int as enabled_feeds,\n    bool_or(enabled and source_type = 'x_search') as grok_enabled\n  from dispatcher.sources\n), evs as (\n  select count(*)::int as real_events_7d\n  from dispatcher.news_events\n  where is_fixture = false\n    and occurred_at >= now() - interval '7 days'\n)\nselect\n  case\n    when $1 ~* '^/(help|start)' then\n      E'🤖 The AI Dispatcher Editorial Bot\\n\\nCommands:\\n/research — Poll verified official AI primary feeds (/research force ignores cache)\\n/digest — Generate General AI News draft from real sources (/digest fixture for test)\\n/battle — Generate AI Battle Labs draft from real sources (/battle fixture for test)\\n/pending — List pending drafts\\n/status — Show mode, feeds, spend & alerts\\n/help — Show this help\\n\\nNote: Plain text messages never publish anything.'\n    when $1 ~* '^/pending' then\n      '📋 Pending drafts:' || E'\\n' || pending.pending_list\n    else\n      format(\n        E'📊 AI Dispatcher Status\\nEnv: %s | Model: %s\\nDRY_RUN: %s | PUBLISHING_ENABLED: %s\\nPrimary feeds: %s enabled (Grok x_search: %s)\\nVerified real events (7d): %s\\nMonth-to-date API est.: $%s / $30.00\\nUnresolved PUBLISH_UNKNOWN: %s\\n\\nPending drafts:\\n%s',\n        cfg.env, cfg.model, cfg.dry_run, cfg.pub_enabled,\n        srcs.enabled_feeds, case when coalesce(srcs.grok_enabled, false) then 'enabled' else 'disabled' end,\n        evs.real_events_7d, spend.month_usd, unk.unknown_jobs, pending.pending_list\n      )\n  end as reply_text\nfrom cfg, pending, spend, unk, srcs, evs;",
+        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end), 'true') as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end), 'false') as pub_enabled,\n    coalesce(max(case when key = 'gemini_model' then value #>> '{}' end), 'gemini-3.8-flash') as model,\n    coalesce(max(case when key = 'editorial_prompt_profile' then value #>> '{}' end), 'v2_refined') as prompt_profile,\n    coalesce(max(case when key = 'grok_research_enabled' then value #>> '{}' end), 'false') as grok_enabled,\n    coalesce(max(case when key = 'grok_monthly_budget_usd' then (value #>> '{}')::numeric end), 10) as grok_cap,\n    coalesce(max(case when key = 'monthly_budget_usd' then (value #>> '{}')::numeric end), 30) as total_cap\n  from dispatcher.runtime_config\n), pending as (\n  select coalesce(string_agg(format('#%s (%s v%s, %s)', id, series, current_version, status), E'\\n'), 'None') as pending_list\n  from dispatcher.drafts\n  where status in ('AWAITING_REVIEW', 'QA_PASSED', 'REVISION_REQUESTED', 'APPROVED')\n), spend as (\n  select\n    coalesce(round(sum(cost_usd)::numeric, 4), 0) as total_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'xai')::numeric, 4), 0) as grok_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'gemini')::numeric, 4), 0) as gemini_usd\n  from dispatcher.usage_ledger\n  where created_at >= date_trunc('month', now())\n), unk as (\n  select count(*)::int as unknown_jobs from dispatcher.publish_jobs where state = 'PUBLISH_UNKNOWN'\n), srcs as (\n  select count(*) filter (where enabled and source_type in ('rss','atom','github_releases','arxiv'))::int as enabled_feeds\n  from dispatcher.sources\n), evs as (\n  select\n    count(*) filter (where occurred_at >= now() - interval '60 hours')::int as ev_60h_total,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider = 'official_feeds')::int as ev_60h_official,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider in ('grok_social','combined'))::int as ev_60h_social,\n    count(*) filter (where occurred_at >= now() - interval '7 days')::int as ev_7d_total,\n    count(*) filter (where occurred_at >= now() - interval '7 days' and discovery_provider in ('grok_social','combined'))::int as ev_7d_social\n  from dispatcher.news_events\n  where is_fixture = false\n    and verification_status in ('confirmed', 'credible_report')\n    and rights_status in ('permitted_primary', 'licensed_reuse')\n), radar as (\n  select count(*)::int as active_restricted\n  from dispatcher.social_leads_restricted\n  where retention_until > now()\n), last_runs as (\n  select\n    coalesce((select to_char(finished_at at time zone 'UTC', 'MM-DD HH24:MI\"Z\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01 - Research Engine' and finished_at is not null order by id desc limit 1), 'never') as last_official,\n    coalesce((select to_char(finished_at at time zone 'UTC', 'MM-DD HH24:MI\"Z\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01b - Grok Social Intelligence' and finished_at is not null order by id desc limit 1), 'never') as last_grok\n)\nselect\n  case\n    when $1 ~* '^/(help|start)' then\n      E'🤖 The AI Dispatcher Editorial Bot\\n\\nCommands:\\n/research — Official primary feeds (/research force ignores cache)\\n/research social — Isolated Grok social intelligence (/research social 7d for weekly catch-up)\\n/research full — Run both official feeds + Grok social intelligence\\n/digest — General AI News draft from combined sources (/digest official | /digest baseline | /digest fixture)\\n/battle — AI Battle Labs draft from combined sources (/battle official | /battle baseline | /battle fixture)\\n/pending — List pending drafts\\n/status — Show providers, freshness, events & budgets\\n/help — Show this help\\n\\nNote: Plain text messages never publish anything.'\n    when $1 ~* '^/pending' then\n      '📋 Pending drafts:' || E'\\n' || pending.pending_list\n    else\n      format(\n        E'📊 AI Dispatcher Status\\nEnv: %s | Model: %s (%s)\\nDRY_RUN: %s | PUBLISHING_ENABLED: %s\\n\\nProviders:\\n• Official feeds: %s enabled | last: %s\\n• Grok social: %s | last: %s\\n\\nEligible Verified Events:\\n• 60h window: %s total (%s official, %s Grok-verified/combined)\\n• 7d window: %s total (%s Grok-verified/combined)\\n• Restricted Social Radar (24h TTL, not in drafts): %s\\n\\nMonth-to-Date Spend:\\n• Total: $%s / $%s (Gemini $%s)\\n• Grok xAI: $%s / $%s\\nUnresolved PUBLISH_UNKNOWN: %s\\n\\nPending drafts:\\n%s',\n        cfg.env, cfg.model, cfg.prompt_profile, cfg.dry_run, cfg.pub_enabled,\n        srcs.enabled_feeds, last_runs.last_official,\n        case when cfg.grok_enabled = 'true' then 'enabled' else 'disabled' end, last_runs.last_grok,\n        evs.ev_60h_total, evs.ev_60h_official, evs.ev_60h_social,\n        evs.ev_7d_total, evs.ev_7d_social,\n        radar.active_restricted,\n        spend.total_usd, cfg.total_cap, spend.gemini_usd,\n        spend.grok_usd, cfg.grok_cap,\n        unk.unknown_jobs, pending.pending_list\n      )\n  end as reply_text\nfrom cfg, pending, spend, unk, srcs, evs, radar, last_runs;",
         "options": {
           "queryReplacement": "={{ [$(\"Auth & Dedup Telegram Update\").item.json.msg_text] }}"
         }
@@ -655,6 +770,7 @@
           "text": "=✅ Approved Draft #{{ $(\"Approve Draft RPC\").item.json.draft_id }} v{{ $(\"Approve Draft RPC\").item.json.version }} ({{ $(\"Approve Draft RPC\").item.json.mode }})"
         }
       },
+      "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
           "name": "Telegram Dispatcher Bot"
@@ -698,7 +814,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "04 - Safe Publisher",
+          "value": "<04 - Safe Publisher>",
           "cachedResultName": "04 - Safe Publisher"
         },
         "mode": "each",
@@ -809,6 +925,7 @@
           "text": "Reply to the prompt with your feedback."
         }
       },
+      "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
           "name": "Telegram Dispatcher Bot"
@@ -905,6 +1022,7 @@
           "text": "Loading evidence packet..."
         }
       },
+      "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
           "name": "Telegram Dispatcher Bot"
@@ -921,7 +1039,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with tok as (\n  select t.draft_id, t.draft_version_id, dv.version, dv.claim_map, dv.included_events\n  from dispatcher.telegram_action_tokens t\n  join dispatcher.draft_versions dv on dv.id = t.draft_version_id\n  where t.action_nonce = $1 and t.action_type = 'sources' and t.chat_id = $2::bigint\n  limit 1\n), ev_rows as (\n  select\n    e.event_key,\n    e.company,\n    e.headline,\n    e.verification_status,\n    e.rights_status,\n    to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI\"Z\"') as occurred_utc,\n    coalesce(string_agg(format('  - [%s] %s (%s)', ev.evidence_ref, ev.authorized_source_ref, ev.rights_class), E'\\n'), '  - (no evidence rows)') as ev_lines\n  from tok\n  join jsonb_array_elements(tok.included_events) inc on true\n  join dispatcher.news_events e on e.event_key = coalesce(inc ->> 'event_id', inc ->> 'event_key')\n  left join dispatcher.evidence ev on ev.event_id = e.id and ev.event_version = e.version\n  group by e.id, e.event_key, e.company, e.headline, e.verification_status, e.rights_status, e.occurred_at\n)\nselect\n  case when not exists (select 1 from tok) then '⚠️ Source packet not found or expired.'\n  else left(\n    (select format(E'🔎 Evidence Packet — Draft #%s v%s\\n\\n', draft_id, version) from tok)\n    || coalesce((select string_agg(format('• %s (%s | %s | %s)%s%s', headline, verification_status, rights_status, occurred_utc, E'\\n', ev_lines), E'\\n\\n') from ev_rows), 'No linked events found.'),\n    3900\n  ) end as sources_text;",
+        "query": "with tok as (\n  select t.draft_id, t.draft_version_id, dv.version, dv.claim_map, dv.included_events, dv.qa_result, d.environment\n  from dispatcher.telegram_action_tokens t\n  join dispatcher.draft_versions dv on dv.id = t.draft_version_id\n  join dispatcher.drafts d on d.id = t.draft_id\n  where t.action_nonce = $1 and t.action_type = 'sources' and t.chat_id = $2::bigint\n  limit 1\n), ev_rows as (\n  select\n    e.event_key,\n    e.company,\n    e.headline,\n    e.verification_status,\n    e.source_credibility,\n    e.discovery_provider,\n    e.evidence_rights_tier,\n    to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI\"Z\"') as occurred_utc,\n    nullif(trim(coalesce(e.verification_metadata ->> 'verification_notes', '')), '') as ver_note,\n    coalesce(string_agg(format('  - [%s] %s (%s | %s)', ev.evidence_ref, ev.authorized_source_ref, ev.source_credibility, ev.discovery_provider), E'\\n'), '  - (no evidence rows)') as ev_lines\n  from tok\n  join jsonb_array_elements(tok.included_events) inc on true\n  join dispatcher.news_events e on e.event_key = coalesce(inc ->> 'event_id', inc ->> 'event_key')\n  left join dispatcher.evidence ev on ev.event_id = e.id and ev.event_version = e.version and ev.rights_class not in ('blocked', 'x_derived_restricted')\n  group by e.id, e.event_key, e.company, e.headline, e.verification_status, e.source_credibility, e.discovery_provider, e.evidence_rights_tier, e.occurred_at, e.verification_metadata\n), restricted as (\n  select string_agg(\n    format('• %s [%s handles] — %s', topic_label, distinct_handle_count, coalesce(x_ref_urls ->> 0, 'x.com')),\n    E'\\n'\n  ) as radar_lines\n  from (\n    select topic_label, distinct_handle_count, x_ref_urls\n    from dispatcher.social_leads_restricted r, tok\n    where r.environment = tok.environment\n      and r.retention_until > now()\n    order by r.discovered_at desc\n    limit 4\n  ) sub\n)\nselect\n  case when not exists (select 1 from tok) then '⚠️ Source packet not found or expired.'\n  else left(\n    (select format(E'🔎 Evidence Packet — Draft #%s v%s\\n\\n', draft_id, version) from tok)\n    || coalesce((select string_agg(\n         format('• %s\\n  [%s | %s | via %s | %s]%s\\n%s',\n           headline, verification_status, source_credibility, discovery_provider, occurred_utc,\n           case when ver_note is not null then E'\\n  Caveat: ' || left(ver_note, 180) else '' end,\n           ev_lines\n         ), E'\\n\\n') from ev_rows), 'No linked events found.')\n    || coalesce((select E'\\n\\n🔒 Restricted Social Radar (NOT in draft — unverified/rights-restricted X leads; human approval cannot override firewall):\\n' || radar_lines from restricted where radar_lines is not null), ''),\n    3950\n  ) end as sources_text;",
         "options": {
           "queryReplacement": "={{ [$(\"Auth & Dedup Telegram Update\").item.json.action_nonce, Number($(\"Auth & Dedup Telegram Update\").item.json.chat_id)] }}"
         }
@@ -995,6 +1113,7 @@
           "text": "❌ Draft rejected and archived."
         }
       },
+      "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
           "name": "Telegram Dispatcher Bot"
@@ -1107,7 +1226,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "02 - Draft Pipeline",
+          "value": "<02 - Draft Pipeline>",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -1119,50 +1238,74 @@
             "draft_id": "={{ Number($(\"Auth & Dedup Telegram Update\").item.json.rev_draft_id) }}",
             "feedback": "={{ $(\"Auth & Dedup Telegram Update\").item.json.msg_text }}",
             "use_fixtures": "={{ Boolean($(\"Auth & Dedup Telegram Update\").item.json.rev_is_fixture) }}",
-            "chat_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}"
+            "chat_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+            "comparison_label": "",
+            "prompt_profile": "",
+            "source_filter": "combined"
           },
           "schema": [
             {
-              "id": "action",
+              "display": true,
               "displayName": "action",
-              "type": "string",
+              "id": "action",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "series",
+              "display": true,
               "displayName": "series",
-              "type": "string",
+              "id": "series",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "draft_id",
+              "display": true,
               "displayName": "draft_id",
-              "type": "number",
+              "id": "draft_id",
               "required": false,
-              "display": true
+              "type": "number"
             },
             {
-              "id": "feedback",
+              "display": true,
               "displayName": "feedback",
-              "type": "string",
+              "id": "feedback",
               "required": false,
-              "display": true
+              "type": "string"
             },
             {
-              "id": "use_fixtures",
+              "display": true,
               "displayName": "use_fixtures",
-              "type": "boolean",
+              "id": "use_fixtures",
               "required": false,
-              "display": true
+              "type": "boolean"
             },
             {
-              "id": "chat_id",
+              "display": true,
               "displayName": "chat_id",
-              "type": "string",
+              "id": "chat_id",
               "required": false,
-              "display": true
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "source_filter",
+              "id": "source_filter",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "prompt_profile",
+              "id": "prompt_profile",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "comparison_label",
+              "id": "comparison_label",
+              "required": false,
+              "type": "string"
             }
           ]
         }
@@ -1233,7 +1376,7 @@
           "__rl": true,
           "cachedResultName": "01 - Research Engine",
           "mode": "id",
-          "value": "01 - Research Engine"
+          "value": "<01 - Research Engine>"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
@@ -1278,6 +1421,235 @@
         "operation": "sendMessage",
         "resource": "message",
         "text": "={{ (() => {\n  const res = $(\"Run Research Engine\").first().json || {};\n  const cs = res.coverage_summary || {};\n  const warns = Array.isArray(cs.coverage_warnings) && cs.coverage_warnings.length\n    ? \"\\nWarnings:\\n- \" + cs.coverage_warnings.slice(0, 5).join(\"\\n- \")\n    : \"\";\n  const raw = \"🛰️ Research Run #\" + (res.run_id ?? \"?\") + \" — \" + (res.status || \"DONE\")\n    + \"\\nFeeds: \" + (cs.sources_checked ?? 0) + \" checked (\" + (cs.sources_200 ?? 0) + \" updated, \" + (cs.sources_304 ?? 0) + \" cached 304, \" + (cs.sources_failed ?? 0) + \" failed)\"\n    + \"\\nItems: \" + (cs.items_scanned ?? 0) + \" scanned | \" + (cs.items_in_window ?? 0) + \" in window | \" + (cs.items_new ?? 0) + \" new\"\n    + \"\\nEvents: \" + (cs.events_upserted ?? 0) + \" verified | \" + (cs.evidence_upserted ?? 0) + \" evidence URLs | \" + (cs.skipped_low_signal ?? 0) + \" low-signal skipped\"\n    + \"\\nGemini est. cost: $\" + Number(cs.cost_usd || 0).toFixed(4)\n    + warns;\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Ack /research social",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        1960
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "=🛰️ Running isolated Grok Social Intelligence ({{ $(\"Auth & Dedup Telegram Update\").item.json.req_social_hours }}h UTC rolling window: curated watchlist + community pulse + selective non-X verification)..."
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Run Grok Social Intelligence",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        944,
+        1960
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "01b - Grok Social Intelligence",
+          "mode": "id",
+          "value": "<01b - Grok Social Intelligence>"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "window_hours",
+              "id": "window_hours",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "run_web_discovery",
+              "id": "run_web_discovery",
+              "required": false,
+              "type": "boolean"
+            }
+          ],
+          "value": {
+            "run_web_discovery": true,
+            "window_hours": "={{ Number($(\"Auth & Dedup Telegram Update\").item.json.req_social_hours || 48) }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Send Social Research Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1168,
+        1960
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const res = $(\"Run Grok Social Intelligence\").first().json || {};\n  if (res.error) return \"⚠️ Grok Social Intelligence encountered an error (official feeds unaffected): \" + String(res.error?.message || res.error).slice(0, 220);\n  const cs = res.coverage_summary || {};\n  if (res.status === \"SKIPPED\") {\n    return \"⏭️ Grok Social Run #\" + (res.run_id ?? \"?\") + \" SKIPPED (\" + (cs.reason || res.skip_reason || \"disabled_or_budget\") + \")\\nGrok MTD: $\" + Number(cs.provider_mtd_usd || 0).toFixed(4) + \" / $\" + Number(cs.provider_cap_usd || 10).toFixed(2);\n  }\n  const pa = cs.pass_a || {};\n  const pb = cs.pass_b || {};\n  const wd = cs.web_discovery || {};\n  const warns = Array.isArray(cs.coverage_warnings) && cs.coverage_warnings.length ? \"\\nWarnings:\\n- \" + cs.coverage_warnings.slice(0, 4).join(\"\\n- \") : \"\";\n  const raw = \"🧠 Grok Social Run #\" + (res.run_id ?? \"?\") + \" — \" + (res.status || \"DONE\") + \" (\" + (cs.window_hours || 48) + \"h UTC)\"\n    + \"\\nPass A (Curated): \" + (pa.x_search_calls || 0) + \" calls, \" + (pa.x_posts_fetched || 0) + \" posts ($\" + Number(pa.cost_usd || 0).toFixed(4) + \")\"\n    + \"\\nPass B (Pulse): \" + (pb.x_search_calls || 0) + \" calls, \" + (pb.x_posts_fetched || 0) + \" posts ($\" + Number(pb.cost_usd || 0).toFixed(4) + \")\"\n    + \"\\nWeb Discovery: \" + (wd.web_search_calls || 0) + \" calls ($\" + Number(wd.cost_usd || 0).toFixed(4) + \") | HTTP-200 pages: \" + (cs.web_pages_fetched_ok || 0)\n    + \"\\nVerified eligible events: \" + (cs.events_upserted || 0) + \" | Evidence URLs: \" + (cs.evidence_upserted || 0)\n    + \"\\nRestricted Social Radar (24h TTL, excluded from drafts): \" + (cs.restricted_leads_upserted || 0)\n    + \"\\nExact xAI cost: $\" + Number(cs.total_xai_cost_usd || 0).toFixed(4) + \" | Gemini verify: $\" + Number(cs.gemini_verify_cost_usd || 0).toFixed(4)\n    + warns;\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Ack /research full",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        2160
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "🔎 Running FULL combined research: (1) Official primary feeds + (2) Isolated Grok Social Intelligence..."
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Run Official Research (Full)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        944,
+        2160
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "01 - Research Engine",
+          "mode": "id",
+          "value": "<01 - Research Engine>"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "window_hours",
+              "id": "window_hours",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "force_refresh",
+              "id": "force_refresh",
+              "required": false,
+              "type": "boolean"
+            }
+          ],
+          "value": {
+            "force_refresh": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_force_refresh }}",
+            "window_hours": 168
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Run Grok Social (Full)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1168,
+        2160
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "01b - Grok Social Intelligence",
+          "mode": "id",
+          "value": "<01b - Grok Social Intelligence>"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "window_hours",
+              "id": "window_hours",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "run_web_discovery",
+              "id": "run_web_discovery",
+              "required": false,
+              "type": "boolean"
+            }
+          ],
+          "value": {
+            "run_web_discovery": true,
+            "window_hours": "={{ Number($(\"Auth & Dedup Telegram Update\").item.json.req_social_hours || 48) }}"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Send Full Research Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1392,
+        2160
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const off = $(\"Run Official Research (Full)\").first().json || {};\n  const ocs = off.coverage_summary || {};\n  const soc = $(\"Run Grok Social (Full)\").first().json || {};\n  const scs = soc.coverage_summary || {};\n  const offLine = off.error\n    ? (\"⚠️ Official feeds error: \" + String(off.error?.message || off.error).slice(0, 140))\n    : (\"🛰️ Official Run #\" + (off.run_id ?? \"?\") + \" (\" + (off.status || \"DONE\") + \"): \" + (ocs.events_upserted || 0) + \" events, \" + (ocs.sources_200 || 0) + \" updated / \" + (ocs.sources_304 || 0) + \" cached / \" + (ocs.sources_failed || 0) + \" failed | Gemini $\" + Number(ocs.cost_usd || 0).toFixed(4));\n  const socLine = soc.error\n    ? (\"⚠️ Grok Social error (official feeds unaffected): \" + String(soc.error?.message || soc.error).slice(0, 140))\n    : (soc.status === \"SKIPPED\"\n      ? (\"⏭️ Grok Social Run #\" + (soc.run_id ?? \"?\") + \" SKIPPED (\" + (scs.reason || soc.skip_reason || \"disabled_or_budget\") + \")\")\n      : (\"🧠 Grok Social Run #\" + (soc.run_id ?? \"?\") + \" (\" + (soc.status || \"DONE\") + \"): \" + (scs.events_upserted || 0) + \" verified events, \" + (scs.restricted_leads_upserted || 0) + \" restricted radar | xAI $\" + Number(scs.total_xai_cost_usd || 0).toFixed(4) + \" + Gemini $\" + Number(scs.gemini_verify_cost_usd || 0).toFixed(4)));\n  const raw = \"📦 Full Combined Research Complete\\n\\n\" + offLine + \"\\n\" + socLine + \"\\n\\nUse /digest or /battle to generate drafts from the combined pool.\";\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
       },
       "credentials": {
         "telegramApi": {
@@ -1370,6 +1742,20 @@
         [
           {
             "node": "Ack /research",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ack /research social",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ack /research full",
             "type": "main",
             "index": 0
           }
@@ -1596,6 +1982,61 @@
         [
           {
             "node": "Send Research Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack /research social": {
+      "main": [
+        [
+          {
+            "node": "Run Grok Social Intelligence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Grok Social Intelligence": {
+      "main": [
+        [
+          {
+            "node": "Send Social Research Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack /research full": {
+      "main": [
+        [
+          {
+            "node": "Run Official Research (Full)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Official Research (Full)": {
+      "main": [
+        [
+          {
+            "node": "Run Grok Social (Full)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Grok Social (Full)": {
+      "main": [
+        [
+          {
+            "node": "Send Full Research Summary",
             "type": "main",
             "index": 0
           }

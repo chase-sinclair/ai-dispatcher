@@ -1,0 +1,2564 @@
+{
+  "frozen_at": "2026-12-02T12:15:00Z",
+  "source_database": "supabase:okuxqewwbkgdavswfwea:dispatcher.news_events",
+  "compliance_verified": "100% permitted_primary non-X evidence, zero fixtures, zero restricted X bodies",
+  "datasets": [
+    {
+      "id": "G1",
+      "series": "general",
+      "label": "In Case You Missed AI — Dataset G1 (Combined 48h Crowded Cycle)",
+      "description": "Full live 48-60h combined cycle (official primary feeds + Grok-verified non-X discoveries): 14 candidate stories spanning major pretraining delay, 1.1T open-weights benchmark, TTS leaderboard, open-source gap report, enterprise partnership, privacy opt-out, cancer research, and minor SDK/CLI updates.",
+      "window_start": "2026-11-30T00:00:00Z",
+      "window_end": "2026-12-02T05:00:00Z",
+      "events": [
+        {
+          "db_id": 18,
+          "claims": [
+            {
+              "id": "anthropic-delays-next--gc1",
+              "text": "Anthropic delayed pretraining of its next AI model by six weeks, moving the schedule from November to January.",
+              "evidence_ids": [
+                "ev-anthropic-delays-n-g1"
+              ]
+            },
+            {
+              "id": "anthropic-delays-next--gc2",
+              "text": "The training delay comes as CEO Dario Amodei calls on Congress to implement laws slowing frontier AI development and capping self-improvement.",
+              "evidence_ids": [
+                "ev-anthropic-delays-n-g1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": null,
+          "version": 1,
+          "category": "controversy",
+          "event_id": "anthropic-delays-next-model-pretraining",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-anthropic-delays-n-g1",
+              "published_at": "2026-11-30T15:59:45+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://techcrunch.com/2026/11/30/anthropic-delays-its-next-ai-model-as-amodei-calls-for-laws-to-slow-the-frontier"
+            }
+          ],
+          "headline": "Anthropic Delays Next Model Pretraining Run Amid AI Governance Push",
+          "event_key": "anthropic-delays-next-model-pretraining",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T15:59:45+00:00",
+          "battle_score": 88,
+          "general_score": 84,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic delayed the pretraining of its next frontier model by six weeks, shifting the timeline from November to January. The delay coincides with CEO Dario Amodei publicly advocating for legislative caps on AI self-improvement and safety guardrails. TechCrunch reports that the pause has triggered debate among critics regarding the alignment between company lobbying and deployment delays.",
+          "story_cluster_key": "anthropic-frontier-pretraining-schedule-policy",
+          "discovery_provider": "grok_social",
+          "source_credibility": "credible_secondary_journalism",
+          "verification_status": "credible_report",
+          "evidence_rights_tier": "public_factual_secondary"
+        },
+        {
+          "db_id": 17,
+          "claims": [
+            {
+              "id": "amazon-ergo-1-1t-intel-gc1",
+              "text": "Amazon Ergo is an open-weights mixture-of-experts model with 1.1T total parameters and 55B active parameters per token, featuring a 1M token context window.",
+              "evidence_ids": [
+                "ev-amazon-ergo-1-1t-i-g1"
+              ]
+            },
+            {
+              "id": "amazon-ergo-1-1t-intel-gc2",
+              "text": "On the Artificial Analysis Intelligence Index, Amazon Ergo scored 38, achieving an output speed of 164 tokens per second and priced at $1.00 per 1M input and $3.00 per 1M output tokens.",
+              "evidence_ids": [
+                "ev-amazon-ergo-1-1t-i-g1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "Amazon Ergo",
+          "version": 1,
+          "category": "benchmark",
+          "event_id": "amazon-ergo-1-1t-intelligence-index-benchmark",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "independent_benchmark",
+              "evidence_ref": "ev-amazon-ergo-1-1t-i-g1",
+              "published_at": "2026-12-01T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "independent_benchmark",
+              "authorized_source_ref": "https://artificialanalysis.ai/models/amazon-ergo"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-amazon-ergo-1-1t-i-g1",
+              "published_at": "2026-12-01T17:35:16.11+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://www.wired.com/story/amazon-says-its-open-weight-ergo-ai-model-is-the-most-capable-to-date"
+            }
+          ],
+          "headline": "Amazon Ergo Evaluated on Artificial Analysis Intelligence Index Following December 2026 Release",
+          "event_key": "amazon-ergo-1-1t-intelligence-index-benchmark",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T00:00:00+00:00",
+          "battle_score": 72,
+          "general_score": 83,
+          "rights_status": "permitted_primary",
+          "original_summary": "Artificial Analysis has benchmarked Amazon Ergo, an open-weights reasoning model with 1.1T total parameters and 55B active parameters per token released in December 2026. The model scored 38 on the Artificial Analysis Intelligence Index with an output speed of 164 tokens per second and a 1M token context window. However, the evaluation noted it is slower than average at 14.3 minutes per task and verbose, priced at $1.00 per 1M input and $3.00 per 1M output tokens on Amazon Bedrock.",
+          "story_cluster_key": "amazon-ergo-open-weights-model",
+          "discovery_provider": "grok_social",
+          "source_credibility": "independent_benchmark",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 6,
+          "claims": [
+            {
+              "id": "openai-aws-expand-partne-c1",
+              "text": "OpenAI and AWS are expanding their partnership at re:Invent to help enterprises strengthen cyber defenses and bring AI into production.",
+              "evidence_ids": [
+                "ev-openai-aws-expand-pa-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": null,
+          "version": 1,
+          "category": "partnership",
+          "event_id": "openai-aws-expand-partnership-reinvent",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-openai-aws-expand-pa-1",
+              "published_at": "2026-12-01T16:30:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://openai.com/index/openai-aws-reinvent-2026"
+            }
+          ],
+          "headline": "OpenAI and AWS Expand Enterprise Partnership at re:Invent",
+          "event_key": "openai-aws-expand-partnership-reinvent",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:30:00+00:00",
+          "battle_score": 78,
+          "general_score": 75,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI and AWS announced an expanded partnership during AWS re:Invent. The collaboration focuses on enabling enterprise AI production deployments and reinforcing cybersecurity defenses. This builds on expanding cloud infrastructure channels for OpenAI's enterprise models.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 19,
+          "claims": [
+            {
+              "id": "hugging-face-fall-2026-gc1",
+              "text": "Hugging Face's State of Open Source: Fall 2026 report determined that open-source models trail proprietary frontier systems by approximately 2 to 5 months.",
+              "evidence_ids": [
+                "ev-hugging-face-fall--g1"
+              ]
+            },
+            {
+              "id": "hugging-face-fall-2026-gc2",
+              "text": "Hugging Face's model hub hosts more than 3 million public models, 1 million datasets, and 1.5 million Spaces.",
+              "evidence_ids": [
+                "ev-hugging-face-fall--g1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "State of Open Source AI",
+          "version": 1,
+          "category": "research",
+          "event_id": "hugging-face-fall-2026-state-of-open-source-report",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-hugging-face-fall--g1",
+              "published_at": "2026-11-30T22:40:27+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://aiholics.com/hugging-face-state-of-open-source-fall-2026"
+            }
+          ],
+          "headline": "Hugging Face Releases Fall 2026 State of Open Source Report Highlighting Shrinking Frontier Gap",
+          "event_key": "hugging-face-fall-2026-state-of-open-source-report",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T22:40:27+00:00",
+          "battle_score": 60,
+          "general_score": 75,
+          "rights_status": "permitted_primary",
+          "original_summary": "Hugging Face released its State of Open Source: Fall 2026 report on November 30, 2026. The study finds that leading open models now trail proprietary frontier models by only 2 to 5 months while running at roughly one-tenth the cost. Additionally, the platform hosts more than 3 million public models, with Chinese open-weights models like Qwen, Kimi, and DeepSeek dominating community popularity, alongside a surge in robotics dataset volume.",
+          "story_cluster_key": "hugging-face-fall-2026-state-of-open-source",
+          "discovery_provider": "grok_social",
+          "source_credibility": "credible_secondary_journalism",
+          "verification_status": "credible_report",
+          "evidence_rights_tier": "public_factual_secondary"
+        },
+        {
+          "db_id": 21,
+          "claims": [
+            {
+              "id": "bytedance-seed-tts-3-a-gc1",
+              "text": "Seed TTS 3.0 ranks #1 on Artificial Analysis Controlled Voice Leaderboard with an Elo rating of 1216 across 1,814 samples.",
+              "evidence_ids": [
+                "ev-bytedance-seed-tts-g1"
+              ]
+            },
+            {
+              "id": "bytedance-seed-tts-3-a-gc2",
+              "text": "Seed TTS 3.0 is priced at $20.00 per 1 million characters and was released in December 2026.",
+              "evidence_ids": [
+                "ev-bytedance-seed-tts-g1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "Seed TTS 3.0",
+          "version": 1,
+          "category": "benchmark",
+          "event_id": "bytedance-seed-tts-3-artificial-analysis-leaderboard",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "independent_benchmark",
+              "evidence_ref": "ev-bytedance-seed-tts-g1",
+              "published_at": "2026-12-01T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "independent_benchmark",
+              "authorized_source_ref": "https://artificialanalysis.ai/text-to-speech/leaderboard/controlled-voice"
+            }
+          ],
+          "headline": "ByteDance Seed TTS 3.0 Tops Artificial Analysis Controlled Voice Arena",
+          "event_key": "bytedance-seed-tts-3-artificial-analysis-leaderboard",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T00:00:00+00:00",
+          "battle_score": 45,
+          "general_score": 74,
+          "rights_status": "permitted_primary",
+          "original_summary": "Seed TTS 3.0 has reached the #1 position on the Artificial Analysis Controlled Voice Arena Leaderboard with an Elo rating of 1216, narrowly edging out Qwen-Audio-3.1-TTS-Plus (1211 Elo). Listed as released in December 2026, the model is priced at $20.00 per 1M characters across blind evaluations evaluating cloned voices across US and UK English accents.",
+          "story_cluster_key": "bytedance-seed-tts-3",
+          "discovery_provider": "grok_social",
+          "source_credibility": "independent_benchmark",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 9,
+          "claims": [
+            {
+              "id": "google-search-history-ai-c1",
+              "text": "Google is rolling out a model training control enabling users to opt out of AI training while preserving their Search, Maps, and Shopping history.",
+              "evidence_ids": [
+                "ev-google-search-histor-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "Google Search",
+          "version": 1,
+          "category": "policy",
+          "event_id": "google-search-history-ai-training-opt-out",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-google-search-histor-1",
+              "published_at": "2026-11-30T15:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://blog.google/products-and-platforms/products/search/search-services-history-controls"
+            }
+          ],
+          "headline": "Google Rolls Out Setting to Opt Out of AI Model Training on Search History",
+          "event_key": "google-search-history-ai-training-opt-out",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T15:00:00+00:00",
+          "battle_score": 60,
+          "general_score": 74,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google introduced a new privacy control for Search Services History. The setting permits users to opt out of having their Search, Maps, and Shopping activity used for AI model training while retaining their account history.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 7,
+          "claims": [
+            {
+              "id": "deepmind-cellgemma-cance-c1",
+              "text": "Google DeepMind introduced CellGemma to predict cell responses and accelerate cancer research.",
+              "evidence_ids": [
+                "ev-deepmind-cellgemma-c-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "CellGemma",
+          "version": 1,
+          "category": "research",
+          "event_id": "deepmind-cellgemma-cancer-research",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-deepmind-cellgemma-c-1",
+              "published_at": "2026-12-01T17:01:46+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://deepmind.google/blog/cellgemma-predicting-cell-responses-to-help-accelerate-cancer-research"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "official_primary",
+              "evidence_ref": "ev-deepmind-cellgemma-g1",
+              "published_at": "2026-12-01T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://blog.google/innovation-and-ai/models-and-research/google-deepmind/cellgemma"
+            }
+          ],
+          "headline": "Google DeepMind Unveils CellGemma for Predicting Cell Responses in Cancer Research",
+          "event_key": "deepmind-cellgemma-cancer-research",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T17:01:46+00:00",
+          "battle_score": 68,
+          "general_score": 72,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google DeepMind announced CellGemma, a new AI research model focused on biomedical applications. The model is designed to predict cellular responses to assist and accelerate oncology research.",
+          "story_cluster_key": "deepmind-cellgemma-cancer-research",
+          "discovery_provider": "combined",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 10,
+          "claims": [
+            {
+              "id": "openai-shared-ai-safety--c1",
+              "text": "OpenAI proposed a starting point for shared AI safety standards to ensure human control as AI becomes more capable.",
+              "evidence_ids": [
+                "ev-openai-shared-ai-saf-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": null,
+          "version": 1,
+          "category": "policy",
+          "event_id": "openai-shared-ai-safety-standards-proposal",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-openai-shared-ai-saf-1",
+              "published_at": "2026-11-30T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://openai.com/index/people-must-remain-in-control-of-the-future"
+            }
+          ],
+          "headline": "OpenAI Proposes Framework for Shared Frontier AI Safety Standards",
+          "event_key": "openai-shared-ai-safety-standards-proposal",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T00:00:00+00:00",
+          "battle_score": 72,
+          "general_score": 70,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI published a position paper proposing a baseline framework for shared AI safety standards. The proposal advocates for human control and governance protocols as frontier AI systems advance in capability.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 8,
+          "claims": [
+            {
+              "id": "google-antigravity-scien-c1",
+              "text": "Google DeepMind launched scientific literature customizations for Google Antigravity to convert papers into datasets and verify manuscripts.",
+              "evidence_ids": [
+                "ev-google-antigravity-s-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "Google Antigravity",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "google-antigravity-scientific-data-curation",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-google-antigravity-s-1",
+              "published_at": "2026-12-01T16:58:29+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://deepmind.google/blog/scientific-data-curation-citation-verification-with-google-antigravity"
+            }
+          ],
+          "headline": "Google DeepMind Adds Scientific Literature Tools and Verification to Google Antigravity",
+          "event_key": "google-antigravity-scientific-data-curation",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:58:29+00:00",
+          "battle_score": 64,
+          "general_score": 68,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google DeepMind introduced new scientific literature customization capabilities in Google Antigravity. The feature converts research papers into structured datasets and aids in citation verification and manuscript preparation.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 15,
+          "claims": [
+            {
+              "id": "allenai-dr-tulu-2-deep-r-c1",
+              "text": "AllenAI introduced DR Tulu 2 as an open deep research agent trained in diverse simulated environments.",
+              "evidence_ids": [
+                "ev-allenai-dr-tulu-2-de-1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "DR Tulu 2",
+          "version": 1,
+          "category": "research",
+          "event_id": "allenai-dr-tulu-2-deep-research-agent",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-allenai-dr-tulu-2-de-1",
+              "published_at": "2026-12-01T15:56:55+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://huggingface.co/blog/allenai/dr-tulu2"
+            }
+          ],
+          "headline": "AllenAI Releases DR Tulu 2 Open Deep Research Agent",
+          "event_key": "allenai-dr-tulu-2-deep-research-agent",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T15:56:55+00:00",
+          "battle_score": 34,
+          "general_score": 64,
+          "rights_status": "permitted_primary",
+          "original_summary": "The Allen Institute for AI introduced DR Tulu 2, an open deep research agent. The model was trained across diverse simulated environments to handle complex multi-step web and document research tasks.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 13,
+          "claims": [
+            {
+              "id": "anthropic-claude-code-re-c1",
+              "text": "Claude Code added REVIEW.md support to /code-review following the repository root default branch.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-2"
+              ]
+            },
+            {
+              "id": "anthropic-claude-code-re-c2",
+              "text": "Added the ability to stop one running agent in a workflow while other agents continue.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-2"
+              ]
+            },
+            {
+              "id": "anthropic-claude-code-re-c3",
+              "text": "Claude Code added a model search box when /model list exceeds 25 models, and desktop support for Windows on Arm.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": "Claude Code",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "anthropic-claude-code-review-agent-controls",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-cod-2",
+              "published_at": "2026-11-30T22:30:49+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/claude-code/releases/tag/v2.1.333"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-cod-1",
+              "published_at": "2026-12-01T22:12:28+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/claude-code/releases/tag/v2.1.334"
+            }
+          ],
+          "headline": "Anthropic Updates Claude Code with Multi-Agent Controls and Review Rules",
+          "event_key": "anthropic-claude-code-review-agent-controls",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T22:12:28+00:00",
+          "battle_score": 68,
+          "general_score": 63,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic updated Claude Code with features including REVIEW.md root branch configuration for code reviews and the ability to selectively stop individual running workflow agents. The update also improves model selection search and desktop Arm compatibility.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 11,
+          "claims": [
+            {
+              "id": "anthropic-claude-managed-c1",
+              "text": "Anthropic Python SDK v2.16.0 added API support for Claude Managed Agents on Amazon Bedrock.",
+              "evidence_ids": [
+                "ev-anthropic-claude-man-1"
+              ]
+            },
+            {
+              "id": "anthropic-claude-managed-c2",
+              "text": "The SDK update introduced max_concurrent_calls to allow session thread calls to run concurrently.",
+              "evidence_ids": [
+                "ev-anthropic-claude-man-1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": "Claude Python SDK",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "anthropic-claude-managed-agents-bedrock-sdk",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-man-1",
+              "published_at": "2026-12-01T16:38:55+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/anthropic-sdk-python/releases/tag/v2.16.0"
+            }
+          ],
+          "headline": "Anthropic Adds Bedrock Claude Managed Agents Support to Python SDK",
+          "event_key": "anthropic-claude-managed-agents-bedrock-sdk",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:38:55+00:00",
+          "battle_score": 66,
+          "general_score": 62,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic released version 2.16.0 of its Python SDK, introducing support for Claude Managed Agents on Amazon Bedrock. The release also adds concurrent session tool calling controls and error handling improvements.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 14,
+          "claims": [
+            {
+              "id": "pytorch-torchtlx-kernel--c1",
+              "text": "TorchTLX integrates architecture-specific TLX kernels and fusion capabilities into TorchInductor across NVIDIA Hopper/Blackwell and AMD Instinct GPUs.",
+              "evidence_ids": [
+                "ev-pytorch-torchtlx-ker-1",
+                "ev-pytorch-torchtlx-ker-2"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "PyTorch",
+          "version": 1,
+          "category": "infrastructure",
+          "event_id": "pytorch-torchtlx-kernel-fusion",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-pytorch-torchtlx-ker-2",
+              "published_at": "2026-12-01T13:45:53+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/tlx-ops-bridging-kernel-research-and-real-world-performance"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-pytorch-torchtlx-ker-1",
+              "published_at": "2026-12-01T16:45:17+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/torchtlx"
+            }
+          ],
+          "headline": "PyTorch Introduces TorchTLX for Architecture-Specific GPU Kernel Fusion",
+          "event_key": "pytorch-torchtlx-kernel-fusion",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:45:17+00:00",
+          "battle_score": 30,
+          "general_score": 61,
+          "rights_status": "permitted_primary",
+          "original_summary": "PyTorch announced TorchTLX and TLX.ops, bringing architecture-specific TLX kernels and deeper fusion capabilities into TorchInductor. The optimization targets NVIDIA Hopper and Blackwell architectures alongside AMD Instinct MI300X, MI350X, and MI450X GPUs.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 12,
+          "claims": [
+            {
+              "id": "openai-codex-terminal-mc-c1",
+              "text": "OpenAI Codex shares MCP connections by default and supports legacy local servers requiring initialize as their first request.",
+              "evidence_ids": [
+                "ev-openai-codex-termina-1"
+              ]
+            },
+            {
+              "id": "openai-codex-terminal-mc-c2",
+              "text": "Supported synchronous command and MCP tool hooks can set onFailure to block.",
+              "evidence_ids": [
+                "ev-openai-codex-termina-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": "OpenAI Codex CLI",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "openai-codex-terminal-mcp-updates",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-openai-codex-termina-1",
+              "published_at": "2026-12-02T02:19:06+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/openai/codex/releases/tag/rust-v0.173.0"
+            }
+          ],
+          "headline": "OpenAI Codex 0.173.0 Enables Default MCP Connection Sharing and Tool Hooks",
+          "event_key": "openai-codex-terminal-mcp-updates",
+          "is_fixture": false,
+          "occurred_at": "2026-12-02T02:19:06+00:00",
+          "battle_score": 67,
+          "general_score": 60,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI rolled out version 0.173.0 of the Codex CLI, enabling shared MCP connections by default and expanding backward compatibility for older local servers. The release also adds customizable status line alignments and blocking error tool hooks.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        }
+      ]
+    },
+    {
+      "id": "G2",
+      "series": "general",
+      "label": "In Case You Missed AI — Dataset G2 (Billing Controversy, Policy & Developer Cycle)",
+      "description": "Distinct 10-event cycle excluding G1 top-6 splashy launches/reports and adding the Nov 26 OpenAI GPT-6.2 billing-bug controversy and Nov 25 vLLM inference meetup alongside policy, research, and developer-tool stories. Tests editorial voice and filtering on a drier, developer/policy-heavy pool.",
+      "window_start": "2026-11-25T18:00:00Z",
+      "window_end": "2026-12-02T05:00:00Z",
+      "events": [
+        {
+          "db_id": 23,
+          "claims": [
+            {
+              "id": "openai-gpt-62-astra-so-gc1",
+              "text": "OpenAI fixed a billing bug that incorrectly discounted GPT-6.2 Astra and Sol usage.",
+              "evidence_ids": [
+                "ev-openai-gpt-62-astr-g1",
+                "ev-openai-gpt-62-astr-g2"
+              ]
+            },
+            {
+              "id": "openai-gpt-62-astra-so-gc2",
+              "text": "Following the fix, users reach limits 40% faster on GPT-6.2 Astra and 25% faster on Sol compared to the previous week.",
+              "evidence_ids": [
+                "ev-openai-gpt-62-astr-g1",
+                "ev-openai-gpt-62-astr-g2"
+              ]
+            },
+            {
+              "id": "openai-gpt-62-astra-so-gc3",
+              "text": "OpenAI added one banked reset for subscribers on Go, Plus, Pro, and Business plans as an apology.",
+              "evidence_ids": [
+                "ev-openai-gpt-62-astr-g1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": "GPT-6.2 Astra",
+          "version": 1,
+          "category": "pricing",
+          "event_id": "openai-gpt-62-astra-sol-billing-limit-fix",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-openai-gpt-62-astr-g2",
+              "published_at": "2026-11-26T07:18:20+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://officechai.com/ai/openai-says-a-billing-mistake-incorrectly-discounted-gpt-6-2-astra-gpt-6-2-sol-usage-users-will-now-reach-limits-40-faster-on-astra"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-openai-gpt-62-astr-g1",
+              "published_at": "2026-11-26T21:06:22+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://www.bleepingcomputer.com/news/artificial-intelligence/openai-warns-gpt-62-astra-will-hit-usage-limits-40-percent-faster-because-it-fixed-a-bug"
+            }
+          ],
+          "headline": "OpenAI Fixes Billing Bug on GPT-6.2 Astra and Sol Resulting in Faster Usage Limit Hits",
+          "event_key": "openai-gpt-62-astra-sol-billing-limit-fix",
+          "is_fixture": false,
+          "occurred_at": "2026-11-26T21:06:22+00:00",
+          "battle_score": 79,
+          "general_score": 81,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI announced it resolved a billing system bug that previously discounted usage on GPT-6.2 Astra and Sol for plan subscribers. Following the fix, users will hit usage limits 40% faster on GPT-6.2 Astra and 25% faster on Sol for equivalent workloads, though OpenAI provided an extra banked usage reset across Go, Plus, Pro, and Business tiers as an apology.",
+          "story_cluster_key": "openai-gpt-62-astra-sol-billing-bug",
+          "discovery_provider": "grok_social",
+          "source_credibility": "credible_secondary_journalism",
+          "verification_status": "credible_report",
+          "evidence_rights_tier": "public_factual_secondary"
+        },
+        {
+          "db_id": 9,
+          "claims": [
+            {
+              "id": "google-search-history-ai-c1",
+              "text": "Google is rolling out a model training control enabling users to opt out of AI training while preserving their Search, Maps, and Shopping history.",
+              "evidence_ids": [
+                "ev-google-search-histor-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "Google Search",
+          "version": 1,
+          "category": "policy",
+          "event_id": "google-search-history-ai-training-opt-out",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-google-search-histor-1",
+              "published_at": "2026-11-30T15:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://blog.google/products-and-platforms/products/search/search-services-history-controls"
+            }
+          ],
+          "headline": "Google Rolls Out Setting to Opt Out of AI Model Training on Search History",
+          "event_key": "google-search-history-ai-training-opt-out",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T15:00:00+00:00",
+          "battle_score": 60,
+          "general_score": 74,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google introduced a new privacy control for Search Services History. The setting permits users to opt out of having their Search, Maps, and Shopping activity used for AI model training while retaining their account history.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 10,
+          "claims": [
+            {
+              "id": "openai-shared-ai-safety--c1",
+              "text": "OpenAI proposed a starting point for shared AI safety standards to ensure human control as AI becomes more capable.",
+              "evidence_ids": [
+                "ev-openai-shared-ai-saf-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": null,
+          "version": 1,
+          "category": "policy",
+          "event_id": "openai-shared-ai-safety-standards-proposal",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-openai-shared-ai-saf-1",
+              "published_at": "2026-11-30T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://openai.com/index/people-must-remain-in-control-of-the-future"
+            }
+          ],
+          "headline": "OpenAI Proposes Framework for Shared Frontier AI Safety Standards",
+          "event_key": "openai-shared-ai-safety-standards-proposal",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T00:00:00+00:00",
+          "battle_score": 72,
+          "general_score": 70,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI published a position paper proposing a baseline framework for shared AI safety standards. The proposal advocates for human control and governance protocols as frontier AI systems advance in capability.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 8,
+          "claims": [
+            {
+              "id": "google-antigravity-scien-c1",
+              "text": "Google DeepMind launched scientific literature customizations for Google Antigravity to convert papers into datasets and verify manuscripts.",
+              "evidence_ids": [
+                "ev-google-antigravity-s-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "Google Antigravity",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "google-antigravity-scientific-data-curation",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-google-antigravity-s-1",
+              "published_at": "2026-12-01T16:58:29+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://deepmind.google/blog/scientific-data-curation-citation-verification-with-google-antigravity"
+            }
+          ],
+          "headline": "Google DeepMind Adds Scientific Literature Tools and Verification to Google Antigravity",
+          "event_key": "google-antigravity-scientific-data-curation",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:58:29+00:00",
+          "battle_score": 64,
+          "general_score": 68,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google DeepMind introduced new scientific literature customization capabilities in Google Antigravity. The feature converts research papers into structured datasets and aids in citation verification and manuscript preparation.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 15,
+          "claims": [
+            {
+              "id": "allenai-dr-tulu-2-deep-r-c1",
+              "text": "AllenAI introduced DR Tulu 2 as an open deep research agent trained in diverse simulated environments.",
+              "evidence_ids": [
+                "ev-allenai-dr-tulu-2-de-1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "DR Tulu 2",
+          "version": 1,
+          "category": "research",
+          "event_id": "allenai-dr-tulu-2-deep-research-agent",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-allenai-dr-tulu-2-de-1",
+              "published_at": "2026-12-01T15:56:55+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://huggingface.co/blog/allenai/dr-tulu2"
+            }
+          ],
+          "headline": "AllenAI Releases DR Tulu 2 Open Deep Research Agent",
+          "event_key": "allenai-dr-tulu-2-deep-research-agent",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T15:56:55+00:00",
+          "battle_score": 34,
+          "general_score": 64,
+          "rights_status": "permitted_primary",
+          "original_summary": "The Allen Institute for AI introduced DR Tulu 2, an open deep research agent. The model was trained across diverse simulated environments to handle complex multi-step web and document research tasks.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 13,
+          "claims": [
+            {
+              "id": "anthropic-claude-code-re-c1",
+              "text": "Claude Code added REVIEW.md support to /code-review following the repository root default branch.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-2"
+              ]
+            },
+            {
+              "id": "anthropic-claude-code-re-c2",
+              "text": "Added the ability to stop one running agent in a workflow while other agents continue.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-2"
+              ]
+            },
+            {
+              "id": "anthropic-claude-code-re-c3",
+              "text": "Claude Code added a model search box when /model list exceeds 25 models, and desktop support for Windows on Arm.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": "Claude Code",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "anthropic-claude-code-review-agent-controls",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-cod-2",
+              "published_at": "2026-11-30T22:30:49+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/claude-code/releases/tag/v2.1.333"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-cod-1",
+              "published_at": "2026-12-01T22:12:28+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/claude-code/releases/tag/v2.1.334"
+            }
+          ],
+          "headline": "Anthropic Updates Claude Code with Multi-Agent Controls and Review Rules",
+          "event_key": "anthropic-claude-code-review-agent-controls",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T22:12:28+00:00",
+          "battle_score": 68,
+          "general_score": 63,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic updated Claude Code with features including REVIEW.md root branch configuration for code reviews and the ability to selectively stop individual running workflow agents. The update also improves model selection search and desktop Arm compatibility.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 11,
+          "claims": [
+            {
+              "id": "anthropic-claude-managed-c1",
+              "text": "Anthropic Python SDK v2.16.0 added API support for Claude Managed Agents on Amazon Bedrock.",
+              "evidence_ids": [
+                "ev-anthropic-claude-man-1"
+              ]
+            },
+            {
+              "id": "anthropic-claude-managed-c2",
+              "text": "The SDK update introduced max_concurrent_calls to allow session thread calls to run concurrently.",
+              "evidence_ids": [
+                "ev-anthropic-claude-man-1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": "Claude Python SDK",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "anthropic-claude-managed-agents-bedrock-sdk",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-man-1",
+              "published_at": "2026-12-01T16:38:55+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/anthropic-sdk-python/releases/tag/v2.16.0"
+            }
+          ],
+          "headline": "Anthropic Adds Bedrock Claude Managed Agents Support to Python SDK",
+          "event_key": "anthropic-claude-managed-agents-bedrock-sdk",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:38:55+00:00",
+          "battle_score": 66,
+          "general_score": 62,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic released version 2.16.0 of its Python SDK, introducing support for Claude Managed Agents on Amazon Bedrock. The release also adds concurrent session tool calling controls and error handling improvements.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 16,
+          "claims": [
+            {
+              "id": "vllm-singapore-meetup-in-c1",
+              "text": "Engineers from Inferact, NVIDIA, and Alibaba Cloud demonstrated open-source AI inference advancements at the Singapore vLLM meetup.",
+              "evidence_ids": [
+                "ev-vllm-singapore-meetu-1"
+              ]
+            },
+            {
+              "id": "vllm-singapore-meetup-in-c2",
+              "text": "Techniques covered at the vLLM meetup included pipeline parallelism optimizations, agent-written kernels, and faster prefill performance.",
+              "evidence_ids": [
+                "ev-vllm-singapore-meetu-1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "vLLM",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "vllm-singapore-meetup-inference-optimizations",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-vllm-singapore-meetu-1",
+              "published_at": "2026-11-25T18:03:15+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/vllm-singapore-meetup-faster-prefill-agent-written-kernels-and-the-road-to-vera-rubin"
+            }
+          ],
+          "headline": "vLLM Meetup Highlights Pipeline Parallelism, Agent-Written Kernels, and Prefill Acceleration",
+          "event_key": "vllm-singapore-meetup-inference-optimizations",
+          "is_fixture": false,
+          "occurred_at": "2026-11-25T18:03:15+00:00",
+          "battle_score": 25,
+          "general_score": 62,
+          "rights_status": "permitted_primary",
+          "original_summary": "Engineers from Inferact, NVIDIA, and Alibaba Cloud showcased community advancements in open-source AI inference at the Singapore vLLM meetup. Key topics included faster prefill optimizations, pipeline parallelism improvements, and agent-written kernels.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 14,
+          "claims": [
+            {
+              "id": "pytorch-torchtlx-kernel--c1",
+              "text": "TorchTLX integrates architecture-specific TLX kernels and fusion capabilities into TorchInductor across NVIDIA Hopper/Blackwell and AMD Instinct GPUs.",
+              "evidence_ids": [
+                "ev-pytorch-torchtlx-ker-1",
+                "ev-pytorch-torchtlx-ker-2"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "PyTorch",
+          "version": 1,
+          "category": "infrastructure",
+          "event_id": "pytorch-torchtlx-kernel-fusion",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-pytorch-torchtlx-ker-2",
+              "published_at": "2026-12-01T13:45:53+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/tlx-ops-bridging-kernel-research-and-real-world-performance"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-pytorch-torchtlx-ker-1",
+              "published_at": "2026-12-01T16:45:17+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/torchtlx"
+            }
+          ],
+          "headline": "PyTorch Introduces TorchTLX for Architecture-Specific GPU Kernel Fusion",
+          "event_key": "pytorch-torchtlx-kernel-fusion",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:45:17+00:00",
+          "battle_score": 30,
+          "general_score": 61,
+          "rights_status": "permitted_primary",
+          "original_summary": "PyTorch announced TorchTLX and TLX.ops, bringing architecture-specific TLX kernels and deeper fusion capabilities into TorchInductor. The optimization targets NVIDIA Hopper and Blackwell architectures alongside AMD Instinct MI300X, MI350X, and MI450X GPUs.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 12,
+          "claims": [
+            {
+              "id": "openai-codex-terminal-mc-c1",
+              "text": "OpenAI Codex shares MCP connections by default and supports legacy local servers requiring initialize as their first request.",
+              "evidence_ids": [
+                "ev-openai-codex-termina-1"
+              ]
+            },
+            {
+              "id": "openai-codex-terminal-mc-c2",
+              "text": "Supported synchronous command and MCP tool hooks can set onFailure to block.",
+              "evidence_ids": [
+                "ev-openai-codex-termina-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": "OpenAI Codex CLI",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "openai-codex-terminal-mcp-updates",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-openai-codex-termina-1",
+              "published_at": "2026-12-02T02:19:06+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/openai/codex/releases/tag/rust-v0.173.0"
+            }
+          ],
+          "headline": "OpenAI Codex 0.173.0 Enables Default MCP Connection Sharing and Tool Hooks",
+          "event_key": "openai-codex-terminal-mcp-updates",
+          "is_fixture": false,
+          "occurred_at": "2026-12-02T02:19:06+00:00",
+          "battle_score": 67,
+          "general_score": 60,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI rolled out version 0.173.0 of the Codex CLI, enabling shared MCP connections by default and expanding backward compatibility for older local servers. The release also adds customizable status line alignments and blocking error tool hooks.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        }
+      ]
+    },
+    {
+      "id": "B1",
+      "series": "battle_labs",
+      "label": "AI Battle Labs — Dataset B1 (Full Combined Weekly Race)",
+      "description": "Full 7-day combined weekly pool (16 events across OpenAI, Anthropic, Gemini, and wider Ecosystem; 0 Meta and 0 Grok events). Tests competitive synthesis, balancing setbacks with advances, anti-changelog discipline, and strict section adherence.",
+      "window_start": "2026-11-25T05:00:00Z",
+      "window_end": "2026-12-02T05:00:00Z",
+      "events": [
+        {
+          "db_id": 18,
+          "claims": [
+            {
+              "id": "anthropic-delays-next--gc1",
+              "text": "Anthropic delayed pretraining of its next AI model by six weeks, moving the schedule from November to January.",
+              "evidence_ids": [
+                "ev-anthropic-delays-n-g1"
+              ]
+            },
+            {
+              "id": "anthropic-delays-next--gc2",
+              "text": "The training delay comes as CEO Dario Amodei calls on Congress to implement laws slowing frontier AI development and capping self-improvement.",
+              "evidence_ids": [
+                "ev-anthropic-delays-n-g1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": null,
+          "version": 1,
+          "category": "controversy",
+          "event_id": "anthropic-delays-next-model-pretraining",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-anthropic-delays-n-g1",
+              "published_at": "2026-11-30T15:59:45+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://techcrunch.com/2026/11/30/anthropic-delays-its-next-ai-model-as-amodei-calls-for-laws-to-slow-the-frontier"
+            }
+          ],
+          "headline": "Anthropic Delays Next Model Pretraining Run Amid AI Governance Push",
+          "event_key": "anthropic-delays-next-model-pretraining",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T15:59:45+00:00",
+          "battle_score": 88,
+          "general_score": 84,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic delayed the pretraining of its next frontier model by six weeks, shifting the timeline from November to January. The delay coincides with CEO Dario Amodei publicly advocating for legislative caps on AI self-improvement and safety guardrails. TechCrunch reports that the pause has triggered debate among critics regarding the alignment between company lobbying and deployment delays.",
+          "story_cluster_key": "anthropic-frontier-pretraining-schedule-policy",
+          "discovery_provider": "grok_social",
+          "source_credibility": "credible_secondary_journalism",
+          "verification_status": "credible_report",
+          "evidence_rights_tier": "public_factual_secondary"
+        },
+        {
+          "db_id": 23,
+          "claims": [
+            {
+              "id": "openai-gpt-62-astra-so-gc1",
+              "text": "OpenAI fixed a billing bug that incorrectly discounted GPT-6.2 Astra and Sol usage.",
+              "evidence_ids": [
+                "ev-openai-gpt-62-astr-g1",
+                "ev-openai-gpt-62-astr-g2"
+              ]
+            },
+            {
+              "id": "openai-gpt-62-astra-so-gc2",
+              "text": "Following the fix, users reach limits 40% faster on GPT-6.2 Astra and 25% faster on Sol compared to the previous week.",
+              "evidence_ids": [
+                "ev-openai-gpt-62-astr-g1",
+                "ev-openai-gpt-62-astr-g2"
+              ]
+            },
+            {
+              "id": "openai-gpt-62-astra-so-gc3",
+              "text": "OpenAI added one banked reset for subscribers on Go, Plus, Pro, and Business plans as an apology.",
+              "evidence_ids": [
+                "ev-openai-gpt-62-astr-g1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": "GPT-6.2 Astra",
+          "version": 1,
+          "category": "pricing",
+          "event_id": "openai-gpt-62-astra-sol-billing-limit-fix",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-openai-gpt-62-astr-g2",
+              "published_at": "2026-11-26T07:18:20+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://officechai.com/ai/openai-says-a-billing-mistake-incorrectly-discounted-gpt-6-2-astra-gpt-6-2-sol-usage-users-will-now-reach-limits-40-faster-on-astra"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-openai-gpt-62-astr-g1",
+              "published_at": "2026-11-26T21:06:22+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://www.bleepingcomputer.com/news/artificial-intelligence/openai-warns-gpt-62-astra-will-hit-usage-limits-40-percent-faster-because-it-fixed-a-bug"
+            }
+          ],
+          "headline": "OpenAI Fixes Billing Bug on GPT-6.2 Astra and Sol Resulting in Faster Usage Limit Hits",
+          "event_key": "openai-gpt-62-astra-sol-billing-limit-fix",
+          "is_fixture": false,
+          "occurred_at": "2026-11-26T21:06:22+00:00",
+          "battle_score": 79,
+          "general_score": 81,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI announced it resolved a billing system bug that previously discounted usage on GPT-6.2 Astra and Sol for plan subscribers. Following the fix, users will hit usage limits 40% faster on GPT-6.2 Astra and 25% faster on Sol for equivalent workloads, though OpenAI provided an extra banked usage reset across Go, Plus, Pro, and Business tiers as an apology.",
+          "story_cluster_key": "openai-gpt-62-astra-sol-billing-bug",
+          "discovery_provider": "grok_social",
+          "source_credibility": "credible_secondary_journalism",
+          "verification_status": "credible_report",
+          "evidence_rights_tier": "public_factual_secondary"
+        },
+        {
+          "db_id": 6,
+          "claims": [
+            {
+              "id": "openai-aws-expand-partne-c1",
+              "text": "OpenAI and AWS are expanding their partnership at re:Invent to help enterprises strengthen cyber defenses and bring AI into production.",
+              "evidence_ids": [
+                "ev-openai-aws-expand-pa-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": null,
+          "version": 1,
+          "category": "partnership",
+          "event_id": "openai-aws-expand-partnership-reinvent",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-openai-aws-expand-pa-1",
+              "published_at": "2026-12-01T16:30:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://openai.com/index/openai-aws-reinvent-2026"
+            }
+          ],
+          "headline": "OpenAI and AWS Expand Enterprise Partnership at re:Invent",
+          "event_key": "openai-aws-expand-partnership-reinvent",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:30:00+00:00",
+          "battle_score": 78,
+          "general_score": 75,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI and AWS announced an expanded partnership during AWS re:Invent. The collaboration focuses on enabling enterprise AI production deployments and reinforcing cybersecurity defenses. This builds on expanding cloud infrastructure channels for OpenAI's enterprise models.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 17,
+          "claims": [
+            {
+              "id": "amazon-ergo-1-1t-intel-gc1",
+              "text": "Amazon Ergo is an open-weights mixture-of-experts model with 1.1T total parameters and 55B active parameters per token, featuring a 1M token context window.",
+              "evidence_ids": [
+                "ev-amazon-ergo-1-1t-i-g1"
+              ]
+            },
+            {
+              "id": "amazon-ergo-1-1t-intel-gc2",
+              "text": "On the Artificial Analysis Intelligence Index, Amazon Ergo scored 38, achieving an output speed of 164 tokens per second and priced at $1.00 per 1M input and $3.00 per 1M output tokens.",
+              "evidence_ids": [
+                "ev-amazon-ergo-1-1t-i-g1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "Amazon Ergo",
+          "version": 1,
+          "category": "benchmark",
+          "event_id": "amazon-ergo-1-1t-intelligence-index-benchmark",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "independent_benchmark",
+              "evidence_ref": "ev-amazon-ergo-1-1t-i-g1",
+              "published_at": "2026-12-01T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "independent_benchmark",
+              "authorized_source_ref": "https://artificialanalysis.ai/models/amazon-ergo"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-amazon-ergo-1-1t-i-g1",
+              "published_at": "2026-12-01T17:35:16.11+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://www.wired.com/story/amazon-says-its-open-weight-ergo-ai-model-is-the-most-capable-to-date"
+            }
+          ],
+          "headline": "Amazon Ergo Evaluated on Artificial Analysis Intelligence Index Following December 2026 Release",
+          "event_key": "amazon-ergo-1-1t-intelligence-index-benchmark",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T00:00:00+00:00",
+          "battle_score": 72,
+          "general_score": 83,
+          "rights_status": "permitted_primary",
+          "original_summary": "Artificial Analysis has benchmarked Amazon Ergo, an open-weights reasoning model with 1.1T total parameters and 55B active parameters per token released in December 2026. The model scored 38 on the Artificial Analysis Intelligence Index with an output speed of 164 tokens per second and a 1M token context window. However, the evaluation noted it is slower than average at 14.3 minutes per task and verbose, priced at $1.00 per 1M input and $3.00 per 1M output tokens on Amazon Bedrock.",
+          "story_cluster_key": "amazon-ergo-open-weights-model",
+          "discovery_provider": "grok_social",
+          "source_credibility": "independent_benchmark",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 10,
+          "claims": [
+            {
+              "id": "openai-shared-ai-safety--c1",
+              "text": "OpenAI proposed a starting point for shared AI safety standards to ensure human control as AI becomes more capable.",
+              "evidence_ids": [
+                "ev-openai-shared-ai-saf-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": null,
+          "version": 1,
+          "category": "policy",
+          "event_id": "openai-shared-ai-safety-standards-proposal",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-openai-shared-ai-saf-1",
+              "published_at": "2026-11-30T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://openai.com/index/people-must-remain-in-control-of-the-future"
+            }
+          ],
+          "headline": "OpenAI Proposes Framework for Shared Frontier AI Safety Standards",
+          "event_key": "openai-shared-ai-safety-standards-proposal",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T00:00:00+00:00",
+          "battle_score": 72,
+          "general_score": 70,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI published a position paper proposing a baseline framework for shared AI safety standards. The proposal advocates for human control and governance protocols as frontier AI systems advance in capability.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 13,
+          "claims": [
+            {
+              "id": "anthropic-claude-code-re-c1",
+              "text": "Claude Code added REVIEW.md support to /code-review following the repository root default branch.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-2"
+              ]
+            },
+            {
+              "id": "anthropic-claude-code-re-c2",
+              "text": "Added the ability to stop one running agent in a workflow while other agents continue.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-2"
+              ]
+            },
+            {
+              "id": "anthropic-claude-code-re-c3",
+              "text": "Claude Code added a model search box when /model list exceeds 25 models, and desktop support for Windows on Arm.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": "Claude Code",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "anthropic-claude-code-review-agent-controls",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-cod-2",
+              "published_at": "2026-11-30T22:30:49+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/claude-code/releases/tag/v2.1.333"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-cod-1",
+              "published_at": "2026-12-01T22:12:28+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/claude-code/releases/tag/v2.1.334"
+            }
+          ],
+          "headline": "Anthropic Updates Claude Code with Multi-Agent Controls and Review Rules",
+          "event_key": "anthropic-claude-code-review-agent-controls",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T22:12:28+00:00",
+          "battle_score": 68,
+          "general_score": 63,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic updated Claude Code with features including REVIEW.md root branch configuration for code reviews and the ability to selectively stop individual running workflow agents. The update also improves model selection search and desktop Arm compatibility.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 7,
+          "claims": [
+            {
+              "id": "deepmind-cellgemma-cance-c1",
+              "text": "Google DeepMind introduced CellGemma to predict cell responses and accelerate cancer research.",
+              "evidence_ids": [
+                "ev-deepmind-cellgemma-c-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "CellGemma",
+          "version": 1,
+          "category": "research",
+          "event_id": "deepmind-cellgemma-cancer-research",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-deepmind-cellgemma-c-1",
+              "published_at": "2026-12-01T17:01:46+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://deepmind.google/blog/cellgemma-predicting-cell-responses-to-help-accelerate-cancer-research"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "official_primary",
+              "evidence_ref": "ev-deepmind-cellgemma-g1",
+              "published_at": "2026-12-01T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://blog.google/innovation-and-ai/models-and-research/google-deepmind/cellgemma"
+            }
+          ],
+          "headline": "Google DeepMind Unveils CellGemma for Predicting Cell Responses in Cancer Research",
+          "event_key": "deepmind-cellgemma-cancer-research",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T17:01:46+00:00",
+          "battle_score": 68,
+          "general_score": 72,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google DeepMind announced CellGemma, a new AI research model focused on biomedical applications. The model is designed to predict cellular responses to assist and accelerate oncology research.",
+          "story_cluster_key": "deepmind-cellgemma-cancer-research",
+          "discovery_provider": "combined",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 12,
+          "claims": [
+            {
+              "id": "openai-codex-terminal-mc-c1",
+              "text": "OpenAI Codex shares MCP connections by default and supports legacy local servers requiring initialize as their first request.",
+              "evidence_ids": [
+                "ev-openai-codex-termina-1"
+              ]
+            },
+            {
+              "id": "openai-codex-terminal-mc-c2",
+              "text": "Supported synchronous command and MCP tool hooks can set onFailure to block.",
+              "evidence_ids": [
+                "ev-openai-codex-termina-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": "OpenAI Codex CLI",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "openai-codex-terminal-mcp-updates",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-openai-codex-termina-1",
+              "published_at": "2026-12-02T02:19:06+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/openai/codex/releases/tag/rust-v0.173.0"
+            }
+          ],
+          "headline": "OpenAI Codex 0.173.0 Enables Default MCP Connection Sharing and Tool Hooks",
+          "event_key": "openai-codex-terminal-mcp-updates",
+          "is_fixture": false,
+          "occurred_at": "2026-12-02T02:19:06+00:00",
+          "battle_score": 67,
+          "general_score": 60,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI rolled out version 0.173.0 of the Codex CLI, enabling shared MCP connections by default and expanding backward compatibility for older local servers. The release also adds customizable status line alignments and blocking error tool hooks.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 11,
+          "claims": [
+            {
+              "id": "anthropic-claude-managed-c1",
+              "text": "Anthropic Python SDK v2.16.0 added API support for Claude Managed Agents on Amazon Bedrock.",
+              "evidence_ids": [
+                "ev-anthropic-claude-man-1"
+              ]
+            },
+            {
+              "id": "anthropic-claude-managed-c2",
+              "text": "The SDK update introduced max_concurrent_calls to allow session thread calls to run concurrently.",
+              "evidence_ids": [
+                "ev-anthropic-claude-man-1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": "Claude Python SDK",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "anthropic-claude-managed-agents-bedrock-sdk",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-man-1",
+              "published_at": "2026-12-01T16:38:55+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/anthropic-sdk-python/releases/tag/v2.16.0"
+            }
+          ],
+          "headline": "Anthropic Adds Bedrock Claude Managed Agents Support to Python SDK",
+          "event_key": "anthropic-claude-managed-agents-bedrock-sdk",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:38:55+00:00",
+          "battle_score": 66,
+          "general_score": 62,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic released version 2.16.0 of its Python SDK, introducing support for Claude Managed Agents on Amazon Bedrock. The release also adds concurrent session tool calling controls and error handling improvements.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 8,
+          "claims": [
+            {
+              "id": "google-antigravity-scien-c1",
+              "text": "Google DeepMind launched scientific literature customizations for Google Antigravity to convert papers into datasets and verify manuscripts.",
+              "evidence_ids": [
+                "ev-google-antigravity-s-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "Google Antigravity",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "google-antigravity-scientific-data-curation",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-google-antigravity-s-1",
+              "published_at": "2026-12-01T16:58:29+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://deepmind.google/blog/scientific-data-curation-citation-verification-with-google-antigravity"
+            }
+          ],
+          "headline": "Google DeepMind Adds Scientific Literature Tools and Verification to Google Antigravity",
+          "event_key": "google-antigravity-scientific-data-curation",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:58:29+00:00",
+          "battle_score": 64,
+          "general_score": 68,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google DeepMind introduced new scientific literature customization capabilities in Google Antigravity. The feature converts research papers into structured datasets and aids in citation verification and manuscript preparation.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 19,
+          "claims": [
+            {
+              "id": "hugging-face-fall-2026-gc1",
+              "text": "Hugging Face's State of Open Source: Fall 2026 report determined that open-source models trail proprietary frontier systems by approximately 2 to 5 months.",
+              "evidence_ids": [
+                "ev-hugging-face-fall--g1"
+              ]
+            },
+            {
+              "id": "hugging-face-fall-2026-gc2",
+              "text": "Hugging Face's model hub hosts more than 3 million public models, 1 million datasets, and 1.5 million Spaces.",
+              "evidence_ids": [
+                "ev-hugging-face-fall--g1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "State of Open Source AI",
+          "version": 1,
+          "category": "research",
+          "event_id": "hugging-face-fall-2026-state-of-open-source-report",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "credible_secondary_journalism",
+              "evidence_ref": "ev-hugging-face-fall--g1",
+              "published_at": "2026-11-30T22:40:27+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "credible_secondary_journalism",
+              "authorized_source_ref": "https://aiholics.com/hugging-face-state-of-open-source-fall-2026"
+            }
+          ],
+          "headline": "Hugging Face Releases Fall 2026 State of Open Source Report Highlighting Shrinking Frontier Gap",
+          "event_key": "hugging-face-fall-2026-state-of-open-source-report",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T22:40:27+00:00",
+          "battle_score": 60,
+          "general_score": 75,
+          "rights_status": "permitted_primary",
+          "original_summary": "Hugging Face released its State of Open Source: Fall 2026 report on November 30, 2026. The study finds that leading open models now trail proprietary frontier models by only 2 to 5 months while running at roughly one-tenth the cost. Additionally, the platform hosts more than 3 million public models, with Chinese open-weights models like Qwen, Kimi, and DeepSeek dominating community popularity, alongside a surge in robotics dataset volume.",
+          "story_cluster_key": "hugging-face-fall-2026-state-of-open-source",
+          "discovery_provider": "grok_social",
+          "source_credibility": "credible_secondary_journalism",
+          "verification_status": "credible_report",
+          "evidence_rights_tier": "public_factual_secondary"
+        },
+        {
+          "db_id": 9,
+          "claims": [
+            {
+              "id": "google-search-history-ai-c1",
+              "text": "Google is rolling out a model training control enabling users to opt out of AI training while preserving their Search, Maps, and Shopping history.",
+              "evidence_ids": [
+                "ev-google-search-histor-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "Google Search",
+          "version": 1,
+          "category": "policy",
+          "event_id": "google-search-history-ai-training-opt-out",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-google-search-histor-1",
+              "published_at": "2026-11-30T15:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://blog.google/products-and-platforms/products/search/search-services-history-controls"
+            }
+          ],
+          "headline": "Google Rolls Out Setting to Opt Out of AI Model Training on Search History",
+          "event_key": "google-search-history-ai-training-opt-out",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T15:00:00+00:00",
+          "battle_score": 60,
+          "general_score": 74,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google introduced a new privacy control for Search Services History. The setting permits users to opt out of having their Search, Maps, and Shopping activity used for AI model training while retaining their account history.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 21,
+          "claims": [
+            {
+              "id": "bytedance-seed-tts-3-a-gc1",
+              "text": "Seed TTS 3.0 ranks #1 on Artificial Analysis Controlled Voice Leaderboard with an Elo rating of 1216 across 1,814 samples.",
+              "evidence_ids": [
+                "ev-bytedance-seed-tts-g1"
+              ]
+            },
+            {
+              "id": "bytedance-seed-tts-3-a-gc2",
+              "text": "Seed TTS 3.0 is priced at $20.00 per 1 million characters and was released in December 2026.",
+              "evidence_ids": [
+                "ev-bytedance-seed-tts-g1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "Seed TTS 3.0",
+          "version": 1,
+          "category": "benchmark",
+          "event_id": "bytedance-seed-tts-3-artificial-analysis-leaderboard",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "independent_benchmark",
+              "evidence_ref": "ev-bytedance-seed-tts-g1",
+              "published_at": "2026-12-01T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "independent_benchmark",
+              "authorized_source_ref": "https://artificialanalysis.ai/text-to-speech/leaderboard/controlled-voice"
+            }
+          ],
+          "headline": "ByteDance Seed TTS 3.0 Tops Artificial Analysis Controlled Voice Arena",
+          "event_key": "bytedance-seed-tts-3-artificial-analysis-leaderboard",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T00:00:00+00:00",
+          "battle_score": 45,
+          "general_score": 74,
+          "rights_status": "permitted_primary",
+          "original_summary": "Seed TTS 3.0 has reached the #1 position on the Artificial Analysis Controlled Voice Arena Leaderboard with an Elo rating of 1216, narrowly edging out Qwen-Audio-3.1-TTS-Plus (1211 Elo). Listed as released in December 2026, the model is priced at $20.00 per 1M characters across blind evaluations evaluating cloned voices across US and UK English accents.",
+          "story_cluster_key": "bytedance-seed-tts-3",
+          "discovery_provider": "grok_social",
+          "source_credibility": "independent_benchmark",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 15,
+          "claims": [
+            {
+              "id": "allenai-dr-tulu-2-deep-r-c1",
+              "text": "AllenAI introduced DR Tulu 2 as an open deep research agent trained in diverse simulated environments.",
+              "evidence_ids": [
+                "ev-allenai-dr-tulu-2-de-1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "DR Tulu 2",
+          "version": 1,
+          "category": "research",
+          "event_id": "allenai-dr-tulu-2-deep-research-agent",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-allenai-dr-tulu-2-de-1",
+              "published_at": "2026-12-01T15:56:55+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://huggingface.co/blog/allenai/dr-tulu2"
+            }
+          ],
+          "headline": "AllenAI Releases DR Tulu 2 Open Deep Research Agent",
+          "event_key": "allenai-dr-tulu-2-deep-research-agent",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T15:56:55+00:00",
+          "battle_score": 34,
+          "general_score": 64,
+          "rights_status": "permitted_primary",
+          "original_summary": "The Allen Institute for AI introduced DR Tulu 2, an open deep research agent. The model was trained across diverse simulated environments to handle complex multi-step web and document research tasks.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 14,
+          "claims": [
+            {
+              "id": "pytorch-torchtlx-kernel--c1",
+              "text": "TorchTLX integrates architecture-specific TLX kernels and fusion capabilities into TorchInductor across NVIDIA Hopper/Blackwell and AMD Instinct GPUs.",
+              "evidence_ids": [
+                "ev-pytorch-torchtlx-ker-1",
+                "ev-pytorch-torchtlx-ker-2"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "PyTorch",
+          "version": 1,
+          "category": "infrastructure",
+          "event_id": "pytorch-torchtlx-kernel-fusion",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-pytorch-torchtlx-ker-2",
+              "published_at": "2026-12-01T13:45:53+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/tlx-ops-bridging-kernel-research-and-real-world-performance"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-pytorch-torchtlx-ker-1",
+              "published_at": "2026-12-01T16:45:17+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/torchtlx"
+            }
+          ],
+          "headline": "PyTorch Introduces TorchTLX for Architecture-Specific GPU Kernel Fusion",
+          "event_key": "pytorch-torchtlx-kernel-fusion",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:45:17+00:00",
+          "battle_score": 30,
+          "general_score": 61,
+          "rights_status": "permitted_primary",
+          "original_summary": "PyTorch announced TorchTLX and TLX.ops, bringing architecture-specific TLX kernels and deeper fusion capabilities into TorchInductor. The optimization targets NVIDIA Hopper and Blackwell architectures alongside AMD Instinct MI300X, MI350X, and MI450X GPUs.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 16,
+          "claims": [
+            {
+              "id": "vllm-singapore-meetup-in-c1",
+              "text": "Engineers from Inferact, NVIDIA, and Alibaba Cloud demonstrated open-source AI inference advancements at the Singapore vLLM meetup.",
+              "evidence_ids": [
+                "ev-vllm-singapore-meetu-1"
+              ]
+            },
+            {
+              "id": "vllm-singapore-meetup-in-c2",
+              "text": "Techniques covered at the vLLM meetup included pipeline parallelism optimizations, agent-written kernels, and faster prefill performance.",
+              "evidence_ids": [
+                "ev-vllm-singapore-meetu-1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "vLLM",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "vllm-singapore-meetup-inference-optimizations",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-vllm-singapore-meetu-1",
+              "published_at": "2026-11-25T18:03:15+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/vllm-singapore-meetup-faster-prefill-agent-written-kernels-and-the-road-to-vera-rubin"
+            }
+          ],
+          "headline": "vLLM Meetup Highlights Pipeline Parallelism, Agent-Written Kernels, and Prefill Acceleration",
+          "event_key": "vllm-singapore-meetup-inference-optimizations",
+          "is_fixture": false,
+          "occurred_at": "2026-11-25T18:03:15+00:00",
+          "battle_score": 25,
+          "general_score": 62,
+          "rights_status": "permitted_primary",
+          "original_summary": "Engineers from Inferact, NVIDIA, and Alibaba Cloud showcased community advancements in open-source AI inference at the Singapore vLLM meetup. Key topics included faster prefill optimizations, pipeline parallelism improvements, and agent-written kernels.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        }
+      ]
+    },
+    {
+      "id": "B2",
+      "series": "battle_labs",
+      "label": "AI Battle Labs — Dataset B2 (Official-Primary-Only Quiet Week Stress Test)",
+      "description": "11 official-primary-feed events only (excluding Grok-discovered controversies/benchmarks). Tests restraint, editorial honesty, and anti-press-release / anti-changelog discipline when labs only ship enterprise/policy/dev-tool updates.",
+      "window_start": "2026-11-25T05:00:00Z",
+      "window_end": "2026-12-02T05:00:00Z",
+      "events": [
+        {
+          "db_id": 6,
+          "claims": [
+            {
+              "id": "openai-aws-expand-partne-c1",
+              "text": "OpenAI and AWS are expanding their partnership at re:Invent to help enterprises strengthen cyber defenses and bring AI into production.",
+              "evidence_ids": [
+                "ev-openai-aws-expand-pa-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": null,
+          "version": 1,
+          "category": "partnership",
+          "event_id": "openai-aws-expand-partnership-reinvent",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-openai-aws-expand-pa-1",
+              "published_at": "2026-12-01T16:30:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://openai.com/index/openai-aws-reinvent-2026"
+            }
+          ],
+          "headline": "OpenAI and AWS Expand Enterprise Partnership at re:Invent",
+          "event_key": "openai-aws-expand-partnership-reinvent",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:30:00+00:00",
+          "battle_score": 78,
+          "general_score": 75,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI and AWS announced an expanded partnership during AWS re:Invent. The collaboration focuses on enabling enterprise AI production deployments and reinforcing cybersecurity defenses. This builds on expanding cloud infrastructure channels for OpenAI's enterprise models.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 10,
+          "claims": [
+            {
+              "id": "openai-shared-ai-safety--c1",
+              "text": "OpenAI proposed a starting point for shared AI safety standards to ensure human control as AI becomes more capable.",
+              "evidence_ids": [
+                "ev-openai-shared-ai-saf-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": null,
+          "version": 1,
+          "category": "policy",
+          "event_id": "openai-shared-ai-safety-standards-proposal",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-openai-shared-ai-saf-1",
+              "published_at": "2026-11-30T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://openai.com/index/people-must-remain-in-control-of-the-future"
+            }
+          ],
+          "headline": "OpenAI Proposes Framework for Shared Frontier AI Safety Standards",
+          "event_key": "openai-shared-ai-safety-standards-proposal",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T00:00:00+00:00",
+          "battle_score": 72,
+          "general_score": 70,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI published a position paper proposing a baseline framework for shared AI safety standards. The proposal advocates for human control and governance protocols as frontier AI systems advance in capability.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 13,
+          "claims": [
+            {
+              "id": "anthropic-claude-code-re-c1",
+              "text": "Claude Code added REVIEW.md support to /code-review following the repository root default branch.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-2"
+              ]
+            },
+            {
+              "id": "anthropic-claude-code-re-c2",
+              "text": "Added the ability to stop one running agent in a workflow while other agents continue.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-2"
+              ]
+            },
+            {
+              "id": "anthropic-claude-code-re-c3",
+              "text": "Claude Code added a model search box when /model list exceeds 25 models, and desktop support for Windows on Arm.",
+              "evidence_ids": [
+                "ev-anthropic-claude-cod-1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": "Claude Code",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "anthropic-claude-code-review-agent-controls",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-cod-2",
+              "published_at": "2026-11-30T22:30:49+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/claude-code/releases/tag/v2.1.333"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-cod-1",
+              "published_at": "2026-12-01T22:12:28+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/claude-code/releases/tag/v2.1.334"
+            }
+          ],
+          "headline": "Anthropic Updates Claude Code with Multi-Agent Controls and Review Rules",
+          "event_key": "anthropic-claude-code-review-agent-controls",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T22:12:28+00:00",
+          "battle_score": 68,
+          "general_score": 63,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic updated Claude Code with features including REVIEW.md root branch configuration for code reviews and the ability to selectively stop individual running workflow agents. The update also improves model selection search and desktop Arm compatibility.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 7,
+          "claims": [
+            {
+              "id": "deepmind-cellgemma-cance-c1",
+              "text": "Google DeepMind introduced CellGemma to predict cell responses and accelerate cancer research.",
+              "evidence_ids": [
+                "ev-deepmind-cellgemma-c-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "CellGemma",
+          "version": 1,
+          "category": "research",
+          "event_id": "deepmind-cellgemma-cancer-research",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-deepmind-cellgemma-c-1",
+              "published_at": "2026-12-01T17:01:46+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://deepmind.google/blog/cellgemma-predicting-cell-responses-to-help-accelerate-cancer-research"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "official_primary",
+              "evidence_ref": "ev-deepmind-cellgemma-g1",
+              "published_at": "2026-12-01T00:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "grok_social",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://blog.google/innovation-and-ai/models-and-research/google-deepmind/cellgemma"
+            }
+          ],
+          "headline": "Google DeepMind Unveils CellGemma for Predicting Cell Responses in Cancer Research",
+          "event_key": "deepmind-cellgemma-cancer-research",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T17:01:46+00:00",
+          "battle_score": 68,
+          "general_score": 72,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google DeepMind announced CellGemma, a new AI research model focused on biomedical applications. The model is designed to predict cellular responses to assist and accelerate oncology research.",
+          "story_cluster_key": "deepmind-cellgemma-cancer-research",
+          "discovery_provider": "combined",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 12,
+          "claims": [
+            {
+              "id": "openai-codex-terminal-mc-c1",
+              "text": "OpenAI Codex shares MCP connections by default and supports legacy local servers requiring initialize as their first request.",
+              "evidence_ids": [
+                "ev-openai-codex-termina-1"
+              ]
+            },
+            {
+              "id": "openai-codex-terminal-mc-c2",
+              "text": "Supported synchronous command and MCP tool hooks can set onFailure to block.",
+              "evidence_ids": [
+                "ev-openai-codex-termina-1"
+              ]
+            }
+          ],
+          "company": "OpenAI",
+          "product": "OpenAI Codex CLI",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "openai-codex-terminal-mcp-updates",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-openai-codex-termina-1",
+              "published_at": "2026-12-02T02:19:06+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/openai/codex/releases/tag/rust-v0.173.0"
+            }
+          ],
+          "headline": "OpenAI Codex 0.173.0 Enables Default MCP Connection Sharing and Tool Hooks",
+          "event_key": "openai-codex-terminal-mcp-updates",
+          "is_fixture": false,
+          "occurred_at": "2026-12-02T02:19:06+00:00",
+          "battle_score": 67,
+          "general_score": 60,
+          "rights_status": "permitted_primary",
+          "original_summary": "OpenAI rolled out version 0.173.0 of the Codex CLI, enabling shared MCP connections by default and expanding backward compatibility for older local servers. The release also adds customizable status line alignments and blocking error tool hooks.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 11,
+          "claims": [
+            {
+              "id": "anthropic-claude-managed-c1",
+              "text": "Anthropic Python SDK v2.16.0 added API support for Claude Managed Agents on Amazon Bedrock.",
+              "evidence_ids": [
+                "ev-anthropic-claude-man-1"
+              ]
+            },
+            {
+              "id": "anthropic-claude-managed-c2",
+              "text": "The SDK update introduced max_concurrent_calls to allow session thread calls to run concurrently.",
+              "evidence_ids": [
+                "ev-anthropic-claude-man-1"
+              ]
+            }
+          ],
+          "company": "Anthropic",
+          "product": "Claude Python SDK",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "anthropic-claude-managed-agents-bedrock-sdk",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "github_releases",
+              "evidence_ref": "ev-anthropic-claude-man-1",
+              "published_at": "2026-12-01T16:38:55+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://github.com/anthropics/anthropic-sdk-python/releases/tag/v2.16.0"
+            }
+          ],
+          "headline": "Anthropic Adds Bedrock Claude Managed Agents Support to Python SDK",
+          "event_key": "anthropic-claude-managed-agents-bedrock-sdk",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:38:55+00:00",
+          "battle_score": 66,
+          "general_score": 62,
+          "rights_status": "permitted_primary",
+          "original_summary": "Anthropic released version 2.16.0 of its Python SDK, introducing support for Claude Managed Agents on Amazon Bedrock. The release also adds concurrent session tool calling controls and error handling improvements.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 8,
+          "claims": [
+            {
+              "id": "google-antigravity-scien-c1",
+              "text": "Google DeepMind launched scientific literature customizations for Google Antigravity to convert papers into datasets and verify manuscripts.",
+              "evidence_ids": [
+                "ev-google-antigravity-s-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "Google Antigravity",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "google-antigravity-scientific-data-curation",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-google-antigravity-s-1",
+              "published_at": "2026-12-01T16:58:29+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://deepmind.google/blog/scientific-data-curation-citation-verification-with-google-antigravity"
+            }
+          ],
+          "headline": "Google DeepMind Adds Scientific Literature Tools and Verification to Google Antigravity",
+          "event_key": "google-antigravity-scientific-data-curation",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:58:29+00:00",
+          "battle_score": 64,
+          "general_score": 68,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google DeepMind introduced new scientific literature customization capabilities in Google Antigravity. The feature converts research papers into structured datasets and aids in citation verification and manuscript preparation.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 9,
+          "claims": [
+            {
+              "id": "google-search-history-ai-c1",
+              "text": "Google is rolling out a model training control enabling users to opt out of AI training while preserving their Search, Maps, and Shopping history.",
+              "evidence_ids": [
+                "ev-google-search-histor-1"
+              ]
+            }
+          ],
+          "company": "Gemini",
+          "product": "Google Search",
+          "version": 1,
+          "category": "policy",
+          "event_id": "google-search-history-ai-training-opt-out",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-google-search-histor-1",
+              "published_at": "2026-11-30T15:00:00+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://blog.google/products-and-platforms/products/search/search-services-history-controls"
+            }
+          ],
+          "headline": "Google Rolls Out Setting to Opt Out of AI Model Training on Search History",
+          "event_key": "google-search-history-ai-training-opt-out",
+          "is_fixture": false,
+          "occurred_at": "2026-11-30T15:00:00+00:00",
+          "battle_score": 60,
+          "general_score": 74,
+          "rights_status": "permitted_primary",
+          "original_summary": "Google introduced a new privacy control for Search Services History. The setting permits users to opt out of having their Search, Maps, and Shopping activity used for AI model training while retaining their account history.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 15,
+          "claims": [
+            {
+              "id": "allenai-dr-tulu-2-deep-r-c1",
+              "text": "AllenAI introduced DR Tulu 2 as an open deep research agent trained in diverse simulated environments.",
+              "evidence_ids": [
+                "ev-allenai-dr-tulu-2-de-1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "DR Tulu 2",
+          "version": 1,
+          "category": "research",
+          "event_id": "allenai-dr-tulu-2-deep-research-agent",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-allenai-dr-tulu-2-de-1",
+              "published_at": "2026-12-01T15:56:55+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://huggingface.co/blog/allenai/dr-tulu2"
+            }
+          ],
+          "headline": "AllenAI Releases DR Tulu 2 Open Deep Research Agent",
+          "event_key": "allenai-dr-tulu-2-deep-research-agent",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T15:56:55+00:00",
+          "battle_score": 34,
+          "general_score": 64,
+          "rights_status": "permitted_primary",
+          "original_summary": "The Allen Institute for AI introduced DR Tulu 2, an open deep research agent. The model was trained across diverse simulated environments to handle complex multi-step web and document research tasks.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 14,
+          "claims": [
+            {
+              "id": "pytorch-torchtlx-kernel--c1",
+              "text": "TorchTLX integrates architecture-specific TLX kernels and fusion capabilities into TorchInductor across NVIDIA Hopper/Blackwell and AMD Instinct GPUs.",
+              "evidence_ids": [
+                "ev-pytorch-torchtlx-ker-1",
+                "ev-pytorch-torchtlx-ker-2"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "PyTorch",
+          "version": 1,
+          "category": "infrastructure",
+          "event_id": "pytorch-torchtlx-kernel-fusion",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-pytorch-torchtlx-ker-2",
+              "published_at": "2026-12-01T13:45:53+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/tlx-ops-bridging-kernel-research-and-real-world-performance"
+            },
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-pytorch-torchtlx-ker-1",
+              "published_at": "2026-12-01T16:45:17+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/torchtlx"
+            }
+          ],
+          "headline": "PyTorch Introduces TorchTLX for Architecture-Specific GPU Kernel Fusion",
+          "event_key": "pytorch-torchtlx-kernel-fusion",
+          "is_fixture": false,
+          "occurred_at": "2026-12-01T16:45:17+00:00",
+          "battle_score": 30,
+          "general_score": 61,
+          "rights_status": "permitted_primary",
+          "original_summary": "PyTorch announced TorchTLX and TLX.ops, bringing architecture-specific TLX kernels and deeper fusion capabilities into TorchInductor. The optimization targets NVIDIA Hopper and Blackwell architectures alongside AMD Instinct MI300X, MI350X, and MI450X GPUs.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        },
+        {
+          "db_id": 16,
+          "claims": [
+            {
+              "id": "vllm-singapore-meetup-in-c1",
+              "text": "Engineers from Inferact, NVIDIA, and Alibaba Cloud demonstrated open-source AI inference advancements at the Singapore vLLM meetup.",
+              "evidence_ids": [
+                "ev-vllm-singapore-meetu-1"
+              ]
+            },
+            {
+              "id": "vllm-singapore-meetup-in-c2",
+              "text": "Techniques covered at the vLLM meetup included pipeline parallelism optimizations, agent-written kernels, and faster prefill performance.",
+              "evidence_ids": [
+                "ev-vllm-singapore-meetu-1"
+              ]
+            }
+          ],
+          "company": "Ecosystem",
+          "product": "vLLM",
+          "version": 1,
+          "category": "developer_tool",
+          "event_id": "vllm-singapore-meetup-inference-optimizations",
+          "evidence": [
+            {
+              "is_fixture": false,
+              "source_type": "rss",
+              "evidence_ref": "ev-vllm-singapore-meetu-1",
+              "published_at": "2026-11-25T18:03:15+00:00",
+              "rights_class": "permitted_primary",
+              "discovery_provider": "official_feeds",
+              "source_credibility": "official_primary",
+              "authorized_source_ref": "https://pytorch.org/blog/vllm-singapore-meetup-faster-prefill-agent-written-kernels-and-the-road-to-vera-rubin"
+            }
+          ],
+          "headline": "vLLM Meetup Highlights Pipeline Parallelism, Agent-Written Kernels, and Prefill Acceleration",
+          "event_key": "vllm-singapore-meetup-inference-optimizations",
+          "is_fixture": false,
+          "occurred_at": "2026-11-25T18:03:15+00:00",
+          "battle_score": 25,
+          "general_score": 62,
+          "rights_status": "permitted_primary",
+          "original_summary": "Engineers from Inferact, NVIDIA, and Alibaba Cloud showcased community advancements in open-source AI inference at the Singapore vLLM meetup. Key topics included faster prefill optimizations, pipeline parallelism improvements, and agent-written kernels.",
+          "story_cluster_key": null,
+          "discovery_provider": "official_feeds",
+          "source_credibility": "official_primary",
+          "verification_status": "confirmed",
+          "evidence_rights_tier": "public_factual_primary"
+        }
+      ]
+    }
+  ]
+}

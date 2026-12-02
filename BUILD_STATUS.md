@@ -1,8 +1,9 @@
 # Build Status — The AI Dispatcher
 
 **Last Updated:** 2026-12-02  
-**Current Phase:** Combined Milestone 3B.3 & 3B.4 Complete & Live-Verified (Ready for Owner Telegram Review → M4 Scheduling & Model Bake-Off)  
+**Current Phase:** Milestone 4.1 (Editorial Model Evaluation) Complete — Pending Independent Blind Judging Before M4.2 Prompt Optimization & Final Model Selection  
 **Live X Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`, `PUBLISH_MODE=dry_run`)  
+**Active Production Editorial Model:** **UNCHANGED** (`gemini-3.8-flash` retained pending blind evaluation review)  
 **Grok Social Intelligence (`01b`):** **ENABLED (Manual Only, Isolated Provider, \$10/mo Sub-Cap)**
 
 ---
@@ -50,8 +51,16 @@
   - Evidence Packets (`#11`, `#12`), reply-to revision (`#7 v1 → v2`), atomic stale `v1` approval block, `DRY_RUN_COMPLETE` publish (zero X API calls), and 24h restricted-lead expiry purge all live-verified.
   - Unit tests: **17/17 passing** (`npm test`); secret scan clean (`npm run scan:secrets`).
 
+### Milestone 4.1 — Editorial Model Evaluation (Complete — Awaiting Blind Judging)
+- Verified live API connectivity, exact model IDs, current Dec 2026 pricing, and supported inference settings across all 7 target models: `claude-opus-5-5`, `claude-sonnet-5-5`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-neon`, `gpt-6.2-sol`, and `gemini-3.8-flash` (baseline).
+- Froze improved common editorial prompts (`v3.0.0-m4.1-frozen` in `tests/evaluations/m4.1/prompts/`) using purely synthetic style contrast examples and four verified non-X research datasets (`G1`, `G2`, `B1`, `B2` in `tests/evaluations/m4.1/frozen-datasets.json`; zero restricted X data, zero extra paid research).
+- Executed isolated offline evaluation (`scripts/m41-editorial-eval.mjs`, zero impact on `dispatcher.drafts`, Telegram, or X): **28/28 drafts passed structured JSON & deterministic QA on attempt 1** (0 retries, 0 API errors) at **\$1.4688 actual spend** (budget cap: \$5.00).
+- Generated standalone deliverables:
+  - [docs/evaluations/M4.1_EDITORIAL_BLIND_EVALUATION.md](docs/evaluations/M4.1_EDITORIAL_BLIND_EVALUATION.md) (100% blind, verified zero model/cost/latency leaks; all 28 unedited drafts + evidence packets + scoring rubric/template for human, ChatGPT, and Claude judging).
+  - [docs/evaluations/M4.1_MODEL_RESULTS.md](docs/evaluations/M4.1_MODEL_RESULTS.md) (anonymous mapping, token/cost/latency/QA tables, monthly projections, factual grounding audit, preliminary observations).
+
 ---
 
-## Next Immediate Step (Pending Owner Sign-Off)
-1. Owner reviews Drafts `#7`–`#12` and Evidence Packets on Telegram (`@TheAIDispatcherBot`).
-2. Proceed to **Milestone 4** (automated schedule triggers for `08:30 ET` every 2 days & `Mon 09:00 ET`, anonymized multi-model writer bake-off if Claude/OpenAI keys are added, and full 22-case regression suite).
+## Next Immediate Step (Pending Independent Blind Judging)
+1. Owner shares [docs/evaluations/M4.1_EDITORIAL_BLIND_EVALUATION.md](docs/evaluations/M4.1_EDITORIAL_BLIND_EVALUATION.md) with ChatGPT, Claude, and performs human blind judging, then unmasks against [docs/evaluations/M4.1_MODEL_RESULTS.md](docs/evaluations/M4.1_MODEL_RESULTS.md).
+2. Proceed to **Milestone 4.2** (model-specific prompt optimization and final editorial model selection), followed by **Milestone 4.3** (automated scheduling and full 22-case regression suite).

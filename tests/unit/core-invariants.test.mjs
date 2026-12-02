@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { measureXText } from '../../scripts/lib/x-text.mjs';
 import { canonicalJson, buildCanonicalPayload, hashPayload } from '../../scripts/lib/payload.mjs';
 import { assertSafeExternalUrl, canonicalizeUrl } from '../../scripts/lib/url-canon.mjs';
-import { validateEditorialDraft } from '../../scripts/lib/qa-validator.mjs';
+import { validateEditorialDraft, parseRequestedCharLimit } from '../../scripts/lib/qa-validator.mjs';
 import {
   localWallTimeToUtc,
   computeGeneralWindow,
@@ -190,4 +190,86 @@ test('Schedule calculator handles DST spring-forward, month boundaries, and lapt
   assert.equal(catchup.windowEnd, localWallTimeToUtc(2026, 12, 5, 8, 30, 'America/New_York').toISOString());
   assert.equal(catchup.nextDueAt, localWallTimeToUtc(2026, 12, 7, 8, 30, 'America/New_York').toISOString());
   assert.ok(catchup.uncoveredGap !== null);
+});
+
+test('parseRequestedCharLimit extracts strict and inclusive character caps and ignores non-limit numbers', () => {
+  assert.deepEqual(parseRequestedCharLimit('Please trim this to under 1,050 characters.'), {
+    limit: 1050,
+    strict: true,
+    effectiveMax: 1049,
+    raw: 'under 1,050 characters',
+  });
+  assert.deepEqual(parseRequestedCharLimit('Keep it below 900 chars and punchier.'), {
+    limit: 900,
+    strict: true,
+    effectiveMax: 899,
+    raw: 'below 900 chars',
+  });
+  assert.deepEqual(parseRequestedCharLimit('Shorten to max 1,200 weighted X characters'), {
+    limit: 1200,
+    strict: false,
+    effectiveMax: 1200,
+    raw: 'max 1,200 weighted X characters',
+  });
+  assert.deepEqual(parseRequestedCharLimit('Please keep <= 1000 chars'), {
+    limit: 1000,
+    strict: false,
+    effectiveMax: 1000,
+    raw: '<= 1000 chars',
+  });
+  assert.deepEqual(parseRequestedCharLimit('1,100 characters max please'), {
+    limit: 1100,
+    strict: false,
+    effectiveMax: 1100,
+    raw: '1,100 characters max',
+  });
+  // Soft or non-character numeric phrases should not trigger a hard cap
+  assert.equal(parseRequestedCharLimit('Remove 2 stories and keep the 1.1T parameter model'), null);
+  assert.equal(parseRequestedCharLimit('Keep costs under $5 and maybe around 1,000 characters'), null);
+  assert.equal(parseRequestedCharLimit('Make it under 10 chars'), null); // below 100 sane lower bound
+});
+
+test('Editorial QA programmatically enforces explicit revision character-limit requests', () => {
+  const baseDraft = {
+    series: 'general',
+    window_start: fixtures.window.general_start,
+    window_end: fixtures.window.general_end,
+    text: [
+      'In case you missed AI over the last 48 hours:',
+      '',
+      '🚨 Lab A shipped Coder v2 for repository-level coding tasks.',
+      '– Published tests show gains, though independent results are still early.',
+      '',
+      '🍿 Lab B tightened peak usage limits, drawing pushback from some developers.',
+      '',
+      '💸 Lab C cut Fast Model API prices by 35%.',
+    ].join('\n'),
+    included_events: [
+      { event_id: 'fixture:lab-a:coder-v2:release:2026-11-29', version: 1 },
+      { event_id: 'fixture:lab-b:usage-limits:controversy:2026-11-29', version: 1 },
+      { event_id: 'fixture:lab-c:api-price-cut:2026-11-28', version: 1 },
+    ],
+    claim_map: [
+      { bullet: 1, claim_ids: ['fc-1', 'fc-2'], evidence_ids: ['fe-1'] },
+      { bullet: 2, claim_ids: ['fc-3', 'fc-4'], evidence_ids: ['fe-2', 'fe-3'] },
+      { bullet: 3, claim_ids: ['fc-5'], evidence_ids: ['fe-4'] },
+    ],
+  };
+
+  // Weighted length is ~302 chars: requesting "under 250 characters" MUST fail QA
+  const overLimit = validateEditorialDraft(baseDraft, {
+    allowedEvents: fixtures.events,
+    allowFixtures: true,
+    editorFeedback: 'Please tighten this to under 250 characters.',
+  });
+  assert.equal(overLimit.passed, false);
+  assert.ok(overLimit.errors.some((e) => e.includes('exceeds requested character limit (< 250 weighted chars)')));
+
+  // Requesting "max 350 chars" MUST pass QA
+  const withinLimit = validateEditorialDraft(baseDraft, {
+    allowedEvents: fixtures.events,
+    allowFixtures: true,
+    editorFeedback: 'Keep this to max 350 chars.',
+  });
+  assert.equal(withinLimit.passed, true, `Unexpected QA errors: ${withinLimit.errors.join('; ')}`);
 });

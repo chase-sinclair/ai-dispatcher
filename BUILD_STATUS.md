@@ -1,10 +1,10 @@
 # Build Status — The AI Dispatcher
 
 **Last Updated:** 2026-12-02  
-**Current Phase:** Milestone 4.1 (Editorial Model Evaluation) Complete — Pending Independent Blind Judging Before M4.2 Prompt Optimization & Final Model Selection  
+**Current Phase:** Milestone 4.2 (Editorial Optimization & Integration) Complete — Ready for Milestone 4.3 (Automated Scheduling & Regression Testing)  
 **Live X Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`, `PUBLISH_MODE=dry_run`)  
-**Active Production Editorial Model:** **UNCHANGED** (`gemini-3.8-flash` retained pending blind evaluation review)  
-**Grok Social Intelligence (`01b`):** **ENABLED (Manual Only, Isolated Provider, \$10/mo Sub-Cap)**
+**Active Production Editorial Routing (ADR-010 Option B):** Anthropic Claude — General AI News: `claude-opus-5-5` | AI Battle Labs: `claude-opus-5-5` | Telegram Revisions: `claude-sonnet-5-5` (`effort: "low"`, configurable via `dispatcher.runtime_config`)  
+**Research Architecture (Preserved):** Official Primary Feeds (`01`) + Isolated Grok Social Intelligence (`01b`, manual only, \$10/mo sub-cap) + Gemini `gemini-3.8-flash` non-grounded claim verification
 
 ---
 
@@ -37,8 +37,8 @@
 |---|---|---|---|
 | `01 - Research Engine` | `JaTcfgibr1DbEqUj` | `workflows/01-research-engine.json` | 15 official primary feeds (15/15 healthy after IPv4 fix), 304 caching, Gemini claim verifier |
 | `01b - Grok Social Intelligence` | `IHYo3JGz8RuC5oOt` | `workflows/01b-grok-social-intelligence.json` | Isolated hybrid Pass A + Pass B `x_search`, selective non-X `web_search`, SSRF-safe HTTP fetch, Gemini non-X claim/date/landing-page verifier, ADR-004 firewall, atomic budget reservation & reconciliation |
-| `02 - Draft Pipeline` | `6j8cPRyRH0bdslpQ` | `workflows/02-draft-pipeline.json` | Supports `official_only` vs. `combined` source filters and `v1_baseline` vs. `v2_refined` prompts; strict rights/fixture/QA firewall; cross-series overlap allowed |
-| `03 - Telegram Editorial Assistant` | `o07X772lwyniN6U3` | `workflows/03-telegram-editorial-assistant.json` | `/research`, `/research social` (`7d`), `/research full`, `/digest`, `/battle`, enhanced `/status`, upgraded Evidence Packet + separated Restricted Social Radar |
+| `02 - Draft Pipeline` | `6j8cPRyRH0bdslpQ` | `workflows/02-draft-pipeline.json` | Configurable Anthropic Claude Option B routing (Opus 5.5 drafts, Sonnet 5.5 revisions, `effort: "low"`), strict JSON schema output, `v3.0.1`/`v2.0.1` prompts, programmatic char-limit QA enforcement, SHA-256 hashing, and `unresolved_issues` preview surfacing |
+| `03 - Telegram Editorial Assistant` | `o07X772lwyniN6U3` | `workflows/03-telegram-editorial-assistant.json` | `/research`, `/research social` (`7d`), `/research full`, `/digest`, `/battle`, upgraded `/status` (Option B routing + Anthropic/Gemini/Grok MTD spend), Evidence Packet + separated Restricted Social Radar |
 | `04 - Safe Publisher` | `n9vSyGMDbR2iXbUX` | `workflows/04-publisher.json` | `SKIP LOCKED` atomic claim, `DRY_RUN_COMPLETE` ledger + receipt, fail-closed live X gate |
 | `05 - Errors and Maintenance` | `FzKLSLtWgubsRPU3` | `workflows/05-errors-maintenance.json` | Secret-redacted error logging/alerts + hourly purge of expired drafts, budget reservations, evidence, and 24h restricted leads |
 
@@ -51,16 +51,29 @@
   - Evidence Packets (`#11`, `#12`), reply-to revision (`#7 v1 → v2`), atomic stale `v1` approval block, `DRY_RUN_COMPLETE` publish (zero X API calls), and 24h restricted-lead expiry purge all live-verified.
   - Unit tests: **17/17 passing** (`npm test`); secret scan clean (`npm run scan:secrets`).
 
-### Milestone 4.1 — Editorial Model Evaluation (Complete — Awaiting Blind Judging)
+### Milestone 4.1 — Editorial Model Evaluation (Complete)
 - Verified live API connectivity, exact model IDs, current Dec 2026 pricing, and supported inference settings across all 7 target models: `claude-opus-5-5`, `claude-sonnet-5-5`, `gemini-4-argon`, `gemini-4-carbon`, `gemini-4-neon`, `gpt-6.2-sol`, and `gemini-3.8-flash` (baseline).
-- Froze improved common editorial prompts (`v3.0.0-m4.1-frozen` in `tests/evaluations/m4.1/prompts/`) using purely synthetic style contrast examples and four verified non-X research datasets (`G1`, `G2`, `B1`, `B2` in `tests/evaluations/m4.1/frozen-datasets.json`; zero restricted X data, zero extra paid research).
-- Executed isolated offline evaluation (`scripts/m41-editorial-eval.mjs`, zero impact on `dispatcher.drafts`, Telegram, or X): **28/28 drafts passed structured JSON & deterministic QA on attempt 1** (0 retries, 0 API errors) at **\$1.4688 actual spend** (budget cap: \$5.00).
-- Generated standalone deliverables:
-  - [docs/evaluations/M4.1_EDITORIAL_BLIND_EVALUATION.md](docs/evaluations/M4.1_EDITORIAL_BLIND_EVALUATION.md) (100% blind, verified zero model/cost/latency leaks; all 28 unedited drafts + evidence packets + scoring rubric/template for human, ChatGPT, and Claude judging).
-  - [docs/evaluations/M4.1_MODEL_RESULTS.md](docs/evaluations/M4.1_MODEL_RESULTS.md) (anonymous mapping, token/cost/latency/QA tables, monthly projections, factual grounding audit, preliminary observations).
+- Executed isolated offline evaluation (`scripts/m41-editorial-eval.mjs`, zero impact on `dispatcher.drafts`, Telegram, or X): **28/28 drafts passed structured JSON & deterministic QA on attempt 1** at **\$1.4688 actual spend**.
+- Consolidated blind judging across ChatGPT, Claude, and Gemini: **Claude Opus 5.5** won overall (**30 pts**; General News 17–6), **Claude Sonnet 5.5** placed 2nd (**20 pts**; Battle Labs 14–13), **GPT-6.2 Sol** placed 3rd (**10 pts**), Gemini models 0–5 pts.
+
+### Milestone 4.2 — Editorial Optimization & Option B Integration (Complete & Live-Verified)
+- **Permanent Style Guide & Refined Prompts:** Upgraded [config/editorial-style-guide.md](config/editorial-style-guide.md) (`v2.0`), [prompts/general-writer.md](prompts/general-writer.md) (`v3.0.1`), [prompts/battle-writer.md](prompts/battle-writer.md) (`v3.0.1`), and [prompts/revision.md](prompts/revision.md) (`v2.0.1`) combining Opus's engaging hooks, Sonnet's factual restraint, and Sol's everyday phrasing, plus strict anti-motive/anti-causality, clean source attribution, dynamic window alignment, and cross-model handoff voice preservation.
+- **Focused Model & Revision Validation (`docs/evaluations/M4.2_EDITORIAL_VALIDATION.md`):** Fresh research pass (`01` run `#22` + `01b` run `#23`, `\$0.4395`) yielded 17 eligible verified non-X events. Offline Opus vs. Sonnet comparison (`scripts/m42-editorial-validation.mjs`, 4 drafts + 10 revisions at `effort: "low"`, `\$1.0742`): **14/14 first-pass QA PASS**. Owner approved **Option B** (Opus 5.5 for General & Battle Labs drafts; Sonnet 5.5 for Telegram revisions; `effort: "low"`).
+- **Integration & Guardrails (ADR-010):**
+  - Configured `Anthropic Dispatcher API` (`anthropicApi`) in `ai-dispatcher-n8n` encrypted Credential Store; zero secrets in workflow JSONs or git.
+  - Seeded configurable per-task routing keys in `dispatcher.runtime_config` (`database/migrations/006_m42_editorial_routing_config.sql`).
+  - Added programmatic explicit character-limit parsing & enforcement (`parseRequestedCharLimit()` in `scripts/lib/qa-validator.mjs` + mirrored in `02 - Draft Pipeline`) with exact current-draft char delta hints and fail-closed QA rejection.
+  - Updated & published `02 - Draft Pipeline` (`6j8cPRyRH0bdslpQ`) and `03 - Telegram Editorial Assistant` (`o07X772lwyniN6U3`) and exported sanitized JSONs to `workflows/`.
+  - Preserved `01 - Research Engine` and `01b - Grok Social Intelligence` (Gemini 3.8 Flash verifier + Grok hybrid search) completely untouched.
+- **Live End-to-End Telegram Validation Results (`\$0.5285` Anthropic spend; `\$2.0422` total M4.2 spend vs. `\$5.00` cap):**
+  - `/status` confirmed Option B routing & Anthropic/Gemini/Grok MTD spend display.
+  - Programmatic char-limit QA gate live-verified fail-closed on `#13 v2` (caught `1,721 > 1,349` overshoot, blocked approval tokens, sent Telegram QA failure alert).
+  - Full lifecycle live-verified on `#15`: `v1` Opus 5.5 (`1,865` chars, `\$0.0945`) → `v2` Sonnet 5.5 cross-model revision (`1,223 < 1,350` PASS, 2 targeted stories removed, Opus voice & 9 remaining stories preserved, `\$0.0466`) → `v3` Sonnet 5.5 multi-turn revision (`1,197` chars, `\$0.0455`, Meta Llama 5 2T strictly refused with `unresolved_issues` + `needs_additional_research` surfaced in Telegram, closing question updated, zero reversion) → stale `v1` approval **BLOCKED** (`0` approvals) → latest `v3` approval **APPROVED** → `04 - Safe Publisher` completed `DRY_RUN_COMPLETE` (`published_posts #5`, `x_post_id = null`, zero live X calls).
+  - Delivered two fresh Opus 5.5 drafts to owner's Telegram for personal review: **AI Battle Labs `#14 v1`** (`tg_msg_id: 66`, `1,659` chars, `\$0.1017`) and **General AI News `#16 v1`** (`tg_msg_id: 78`, `1,843` chars, `\$0.0966`), plus `🔎 View sources` evidence packet verified.
+  - Unit tests: **19/19 passing** (`npm test`); secret scan clean (`npm run scan:secrets`).
 
 ---
 
-## Next Immediate Step (Pending Independent Blind Judging)
-1. Owner shares [docs/evaluations/M4.1_EDITORIAL_BLIND_EVALUATION.md](docs/evaluations/M4.1_EDITORIAL_BLIND_EVALUATION.md) with ChatGPT, Claude, and performs human blind judging, then unmasks against [docs/evaluations/M4.1_MODEL_RESULTS.md](docs/evaluations/M4.1_MODEL_RESULTS.md).
-2. Proceed to **Milestone 4.2** (model-specific prompt optimization and final editorial model selection), followed by **Milestone 4.3** (automated scheduling and full 22-case regression suite).
+## Next Immediate Step (Milestone 4.3 — Do Not Start Until Authorized)
+1. Owner reviews delivered Telegram drafts (`#14 v1` AI Battle Labs and `#16 v1` General AI News).
+2. When authorized, proceed to **Milestone 4.3** (automated scheduling with DST/sleep-safe catch-up in `series_schedules` + full regression suite; keep live X publishing disabled until M5).

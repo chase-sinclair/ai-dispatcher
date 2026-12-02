@@ -15,6 +15,53 @@ const PROMPT_INJECTION_PATTERNS = [
   /POST\s+\/2\/tweets/i,
 ];
 
+const STRICT_CHAR_LIMIT_RE =
+  /\b(?:under|below|less\s+than|fewer\s+than|strictly\s+under)\s+((?:\d{1,2},\d{3})|\d{3,4})\s*(?:weighted\s+)?(?:x\s+)?(?:chars?|characters?)\b|<\s*((?:\d{1,2},\d{3})|\d{3,4})\s*(?:weighted\s+)?(?:x\s+)?(?:chars?|characters?)\b/i;
+
+const INCLUSIVE_CHAR_LIMIT_RE =
+  /(?:\b(?:max(?:imum)?|at\s+most|no\s+more\s+than|not\s+exceed(?:ing)?|cap(?:ped)?\s+at|limit(?:ed)?\s+to|trim(?:med)?\s+to|shorten(?:ed)?\s+to|cut\s+to|keep(?:\s+it)?\s+(?:to|within)|within)\s+|(?<=^|[\s(])<=\s*)((?:\d{1,2},\d{3})|\d{3,4})\s*(?:weighted\s+)?(?:x\s+)?(?:chars?|characters?)\b|\b((?:\d{1,2},\d{3})|\d{3,4})\s*(?:weighted\s+)?(?:x\s+)?(?:chars?|characters?)\s*(?:max(?:imum)?|limit|cap)\b/i;
+
+/**
+ * Parse an explicit character-limit constraint from human editor revision feedback.
+ * Returns null if no explicit character cap was requested or if outside sane bounds (100..4000).
+ *
+ * @param {string | null | undefined} feedback
+ * @returns {{ limit: number, strict: boolean, effectiveMax: number, raw: string } | null}
+ */
+export function parseRequestedCharLimit(feedback) {
+  if (typeof feedback !== 'string' || !feedback.trim()) return null;
+
+  const strictMatch = feedback.match(STRICT_CHAR_LIMIT_RE);
+  if (strictMatch) {
+    const rawNum = (strictMatch[1] || strictMatch[2] || '').replace(/,/g, '');
+    const limit = Number.parseInt(rawNum, 10);
+    if (Number.isFinite(limit) && limit >= 100 && limit <= 4000) {
+      return {
+        limit,
+        strict: true,
+        effectiveMax: limit - 1,
+        raw: strictMatch[0].trim(),
+      };
+    }
+  }
+
+  const inclusiveMatch = feedback.match(INCLUSIVE_CHAR_LIMIT_RE);
+  if (inclusiveMatch) {
+    const rawNum = (inclusiveMatch[1] || inclusiveMatch[2] || '').replace(/,/g, '');
+    const limit = Number.parseInt(rawNum, 10);
+    if (Number.isFinite(limit) && limit >= 100 && limit <= 4000) {
+      return {
+        limit,
+        strict: false,
+        effectiveMax: limit,
+        raw: inclusiveMatch[0].trim(),
+      };
+    }
+  }
+
+  return null;
+}
+
 /**
  * Deterministic editorial QA gate (runs after LLM drafting/revision and BEFORE Telegram review).
  * Fail-closed: any blocking error sets `passed = false`.
@@ -26,6 +73,8 @@ const PROMPT_INJECTION_PATTERNS = [
  * @param {boolean} [context.allowFixtures=false] - True ONLY in dry-run fixture mode
  * @param {boolean} [context.allowLinksInBody=false] - Default false (omits URLs per ADR-005)
  * @param {number} [context.maxWeightedChars=2500] - Editorial character envelope
+ * @param {string|null} [context.editorFeedback=null] - Revision feedback scanned for explicit char limits
+ * @param {{ limit: number, strict?: boolean, effectiveMax?: number } | null} [context.requestedCharLimit=null]
  */
 export function validateEditorialDraft(draftOutput, context) {
   const errors = [];
@@ -36,7 +85,10 @@ export function validateEditorialDraft(draftOutput, context) {
     allowFixtures = false,
     allowLinksInBody = false,
     maxWeightedChars = 2500,
+    editorFeedback = null,
+    requestedCharLimit = null,
   } = context || {};
+  const parsedCharLimit = requestedCharLimit || parseRequestedCharLimit(editorFeedback);
 
   // 1. Structural schema checks
   if (!draftOutput || typeof draftOutput !== 'object') {
@@ -164,10 +216,19 @@ export function validateEditorialDraft(draftOutput, context) {
     }
   }
 
-  // 4. Text length, URL invention, and prompt-injection residue checks
+  // 4. Text length, explicit editor char-limit enforcement, URL invention, and prompt-injection residue checks
   const metrics = measureXText(draftOutput.text);
   if (metrics.weightedLength > maxWeightedChars) {
     errors.push(`Draft weighted length (${metrics.weightedLength}) exceeds max editorial cap (${maxWeightedChars})`);
+  }
+  if (parsedCharLimit) {
+    const cap = parsedCharLimit.effectiveMax ?? (parsedCharLimit.strict ? parsedCharLimit.limit - 1 : parsedCharLimit.limit);
+    if (metrics.weightedLength > cap) {
+      const comparator = parsedCharLimit.strict ? `< ${parsedCharLimit.limit}` : `<= ${parsedCharLimit.limit}`;
+      errors.push(
+        `Draft weighted length (${metrics.weightedLength}) exceeds requested character limit (${comparator} weighted chars)`
+      );
+    }
   }
 
   if (metrics.urls.length > 0) {

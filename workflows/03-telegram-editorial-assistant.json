@@ -452,7 +452,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating In Case You Missed AI fixture draft via Gemini...\" : ($(\"Auth & Dedup Telegram Update\").item.json.req_source_filter === \"official_only\" ? \"⏳ Generating In Case You Missed AI draft (official sources only) via Gemini...\" : \"⏳ Generating In Case You Missed AI draft (combined official + verified social sources) via Gemini...\") }}",
+        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating In Case You Missed AI fixture draft via Claude editorial pipeline...\" : ($(\"Auth & Dedup Telegram Update\").item.json.req_source_filter === \"official_only\" ? \"⏳ Generating In Case You Missed AI draft (official sources only) via Claude editorial pipeline...\" : \"⏳ Generating In Case You Missed AI draft (combined official + verified social sources) via Claude editorial pipeline...\") }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -478,7 +478,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "<02 - Draft Pipeline>",
+          "value": "6j8cPRyRH0bdslpQ",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -575,7 +575,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating AI Battle Labs fixture draft via Gemini...\" : ($(\"Auth & Dedup Telegram Update\").item.json.req_source_filter === \"official_only\" ? \"⏳ Generating AI Battle Labs draft (official sources only) via Gemini...\" : \"⏳ Generating AI Battle Labs draft (combined official + verified social sources) via Gemini...\") }}",
+        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating AI Battle Labs fixture draft via Claude editorial pipeline...\" : ($(\"Auth & Dedup Telegram Update\").item.json.req_source_filter === \"official_only\" ? \"⏳ Generating AI Battle Labs draft (official sources only) via Claude editorial pipeline...\" : \"⏳ Generating AI Battle Labs draft (combined official + verified social sources) via Claude editorial pipeline...\") }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -601,7 +601,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "<02 - Draft Pipeline>",
+          "value": "6j8cPRyRH0bdslpQ",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -696,7 +696,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end), 'true') as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end), 'false') as pub_enabled,\n    coalesce(max(case when key = 'gemini_model' then value #>> '{}' end), 'gemini-3.8-flash') as model,\n    coalesce(max(case when key = 'editorial_prompt_profile' then value #>> '{}' end), 'v2_refined') as prompt_profile,\n    coalesce(max(case when key = 'grok_research_enabled' then value #>> '{}' end), 'false') as grok_enabled,\n    coalesce(max(case when key = 'grok_monthly_budget_usd' then (value #>> '{}')::numeric end), 10) as grok_cap,\n    coalesce(max(case when key = 'monthly_budget_usd' then (value #>> '{}')::numeric end), 30) as total_cap\n  from dispatcher.runtime_config\n), pending as (\n  select coalesce(string_agg(format('#%s (%s v%s, %s)', id, series, current_version, status), E'\\n'), 'None') as pending_list\n  from dispatcher.drafts\n  where status in ('AWAITING_REVIEW', 'QA_PASSED', 'REVISION_REQUESTED', 'APPROVED')\n), spend as (\n  select\n    coalesce(round(sum(cost_usd)::numeric, 4), 0) as total_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'xai')::numeric, 4), 0) as grok_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'gemini')::numeric, 4), 0) as gemini_usd\n  from dispatcher.usage_ledger\n  where created_at >= date_trunc('month', now())\n), unk as (\n  select count(*)::int as unknown_jobs from dispatcher.publish_jobs where state = 'PUBLISH_UNKNOWN'\n), srcs as (\n  select count(*) filter (where enabled and source_type in ('rss','atom','github_releases','arxiv'))::int as enabled_feeds\n  from dispatcher.sources\n), evs as (\n  select\n    count(*) filter (where occurred_at >= now() - interval '60 hours')::int as ev_60h_total,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider = 'official_feeds')::int as ev_60h_official,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider in ('grok_social','combined'))::int as ev_60h_social,\n    count(*) filter (where occurred_at >= now() - interval '7 days')::int as ev_7d_total,\n    count(*) filter (where occurred_at >= now() - interval '7 days' and discovery_provider in ('grok_social','combined'))::int as ev_7d_social\n  from dispatcher.news_events\n  where is_fixture = false\n    and verification_status in ('confirmed', 'credible_report')\n    and rights_status in ('permitted_primary', 'licensed_reuse')\n), radar as (\n  select count(*)::int as active_restricted\n  from dispatcher.social_leads_restricted\n  where retention_until > now()\n), last_runs as (\n  select\n    coalesce((select to_char(finished_at at time zone 'UTC', 'MM-DD HH24:MI\"Z\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01 - Research Engine' and finished_at is not null order by id desc limit 1), 'never') as last_official,\n    coalesce((select to_char(finished_at at time zone 'UTC', 'MM-DD HH24:MI\"Z\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01b - Grok Social Intelligence' and finished_at is not null order by id desc limit 1), 'never') as last_grok\n)\nselect\n  case\n    when $1 ~* '^/(help|start)' then\n      E'🤖 The AI Dispatcher Editorial Bot\\n\\nCommands:\\n/research — Official primary feeds (/research force ignores cache)\\n/research social — Isolated Grok social intelligence (/research social 7d for weekly catch-up)\\n/research full — Run both official feeds + Grok social intelligence\\n/digest — General AI News draft from combined sources (/digest official | /digest baseline | /digest fixture)\\n/battle — AI Battle Labs draft from combined sources (/battle official | /battle baseline | /battle fixture)\\n/pending — List pending drafts\\n/status — Show providers, freshness, events & budgets\\n/help — Show this help\\n\\nNote: Plain text messages never publish anything.'\n    when $1 ~* '^/pending' then\n      '📋 Pending drafts:' || E'\\n' || pending.pending_list\n    else\n      format(\n        E'📊 AI Dispatcher Status\\nEnv: %s | Model: %s (%s)\\nDRY_RUN: %s | PUBLISHING_ENABLED: %s\\n\\nProviders:\\n• Official feeds: %s enabled | last: %s\\n• Grok social: %s | last: %s\\n\\nEligible Verified Events:\\n• 60h window: %s total (%s official, %s Grok-verified/combined)\\n• 7d window: %s total (%s Grok-verified/combined)\\n• Restricted Social Radar (24h TTL, not in drafts): %s\\n\\nMonth-to-Date Spend:\\n• Total: $%s / $%s (Gemini $%s)\\n• Grok xAI: $%s / $%s\\nUnresolved PUBLISH_UNKNOWN: %s\\n\\nPending drafts:\\n%s',\n        cfg.env, cfg.model, cfg.prompt_profile, cfg.dry_run, cfg.pub_enabled,\n        srcs.enabled_feeds, last_runs.last_official,\n        case when cfg.grok_enabled = 'true' then 'enabled' else 'disabled' end, last_runs.last_grok,\n        evs.ev_60h_total, evs.ev_60h_official, evs.ev_60h_social,\n        evs.ev_7d_total, evs.ev_7d_social,\n        radar.active_restricted,\n        spend.total_usd, cfg.total_cap, spend.gemini_usd,\n        spend.grok_usd, cfg.grok_cap,\n        unk.unknown_jobs, pending.pending_list\n      )\n  end as reply_text\nfrom cfg, pending, spend, unk, srcs, evs, radar, last_runs;",
+        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end), 'true') as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end), 'false') as pub_enabled,\n    coalesce(max(case when key = 'editor_provider' then value #>> '{}' end), 'anthropic') as editor_provider,\n    coalesce(max(case when key = 'editorial_model_general' then value #>> '{}' end), 'claude-opus-5-5') as model_general,\n    coalesce(max(case when key = 'editorial_model_battle_labs' then value #>> '{}' end), 'claude-opus-5-5') as model_battle,\n    coalesce(max(case when key = 'editorial_model_revision' then value #>> '{}' end), 'claude-sonnet-5-5') as model_revision,\n    coalesce(max(case when key = 'editorial_effort' then value #>> '{}' end), 'low') as editorial_effort,\n    coalesce(max(case when key = 'editorial_prompt_profile' then value #>> '{}' end), 'v3_anthropic') as prompt_profile,\n    coalesce(max(case when key = 'gemini_model' then value #>> '{}' end), 'gemini-3.8-flash') as verifier_model,\n    coalesce(max(case when key = 'grok_research_enabled' then value #>> '{}' end), 'false') as grok_enabled,\n    coalesce(max(case when key = 'grok_monthly_budget_usd' then (value #>> '{}')::numeric end), 10) as grok_cap,\n    coalesce(max(case when key = 'monthly_budget_usd' then (value #>> '{}')::numeric end), 30) as total_cap\n  from dispatcher.runtime_config\n), pending as (\n  select coalesce(string_agg(format('#%s (%s v%s, %s)', id, series, current_version, status), E'\\n'), 'None') as pending_list\n  from dispatcher.drafts\n  where status in ('AWAITING_REVIEW', 'QA_PASSED', 'REVISION_REQUESTED', 'APPROVED')\n), spend as (\n  select\n    coalesce(round(sum(cost_usd)::numeric, 4), 0) as total_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'anthropic')::numeric, 4), 0) as anthropic_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'xai')::numeric, 4), 0) as grok_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'gemini')::numeric, 4), 0) as gemini_usd\n  from dispatcher.usage_ledger\n  where created_at >= date_trunc('month', now())\n), unk as (\n  select count(*)::int as unknown_jobs from dispatcher.publish_jobs where state = 'PUBLISH_UNKNOWN'\n), srcs as (\n  select count(*) filter (where enabled and source_type in ('rss','atom','github_releases','arxiv'))::int as enabled_feeds\n  from dispatcher.sources\n), evs as (\n  select\n    count(*) filter (where occurred_at >= now() - interval '60 hours')::int as ev_60h_total,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider = 'official_feeds')::int as ev_60h_official,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider in ('grok_social','combined'))::int as ev_60h_social,\n    count(*) filter (where occurred_at >= now() - interval '7 days')::int as ev_7d_total,\n    count(*) filter (where occurred_at >= now() - interval '7 days' and discovery_provider in ('grok_social','combined'))::int as ev_7d_social\n  from dispatcher.news_events\n  where is_fixture = false\n    and verification_status in ('confirmed', 'credible_report')\n    and rights_status in ('permitted_primary', 'licensed_reuse')\n), radar as (\n  select count(*)::int as active_restricted\n  from dispatcher.social_leads_restricted\n  where retention_until > now()\n), last_runs as (\n  select\n    coalesce((select to_char(finished_at at time zone 'UTC', 'MM-DD HH24:MI\"Z\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01 - Research Engine' and finished_at is not null order by id desc limit 1), 'never') as last_official,\n    coalesce((select to_char(finished_at at time zone 'UTC', 'MM-DD HH24:MI\"Z\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01b - Grok Social Intelligence' and finished_at is not null order by id desc limit 1), 'never') as last_grok\n)\nselect\n  case\n    when $1 ~* '^/(help|start)' then\n      E'🤖 The AI Dispatcher Editorial Bot\\n\\nCommands:\\n/research — Official primary feeds (/research force ignores cache)\\n/research social — Isolated Grok social intelligence (/research social 7d for weekly catch-up)\\n/research full — Run both official feeds + Grok social intelligence\\n/digest — General AI News draft (Opus 5.5) from combined sources (/digest official | /digest fixture)\\n/battle — AI Battle Labs draft (Opus 5.5) from combined sources (/battle official | /battle fixture)\\n/pending — List pending drafts\\n/status — Show editorial routing, research providers, events & budgets\\n/help — Show this help\\n\\nNote: Interactive revisions route to Sonnet 5.5 (configurable). Plain text messages never publish anything.'\n    when $1 ~* '^/pending' then\n      '📋 Pending drafts:' || E'\\n' || pending.pending_list\n    else\n      format(\n        E'📊 AI Dispatcher Status\\nEnv: %s | DRY_RUN: %s | PUBLISHING_ENABLED: %s\\n\\nEditorial (%s • effort: %s • %s):\\n• General: %s\\n• Battle Labs: %s\\n• Revisions: %s\\n\\nResearch Providers:\\n• Official feeds: %s enabled | Verifier: %s | last: %s\\n• Grok social: %s | last: %s\\n\\nEligible Verified Events:\\n• 60h window: %s total (%s official, %s Grok-verified/combined)\\n• 7d window: %s total (%s Grok-verified/combined)\\n• Restricted Social Radar (24h TTL, not in drafts): %s\\n\\nMonth-to-Date Spend:\\n• Total: $%s / $%s (Anthropic $%s | Gemini $%s | Grok $%s)\\n• Grok xAI sub-cap: $%s / $%s\\nUnresolved PUBLISH_UNKNOWN: %s\\n\\nPending drafts:\\n%s',\n        cfg.env, cfg.dry_run, cfg.pub_enabled,\n        cfg.editor_provider, cfg.editorial_effort, cfg.prompt_profile,\n        cfg.model_general, cfg.model_battle, cfg.model_revision,\n        srcs.enabled_feeds, cfg.verifier_model, last_runs.last_official,\n        case when cfg.grok_enabled = 'true' then 'enabled' else 'disabled' end, last_runs.last_grok,\n        evs.ev_60h_total, evs.ev_60h_official, evs.ev_60h_social,\n        evs.ev_7d_total, evs.ev_7d_social,\n        radar.active_restricted,\n        spend.total_usd, cfg.total_cap, spend.anthropic_usd, spend.gemini_usd, spend.grok_usd,\n        spend.grok_usd, cfg.grok_cap,\n        unk.unknown_jobs, pending.pending_list\n      )\n  end as reply_text\nfrom cfg, pending, spend, unk, srcs, evs, radar, last_runs;",
         "options": {
           "queryReplacement": "={{ [$(\"Auth & Dedup Telegram Update\").item.json.msg_text] }}"
         }
@@ -814,7 +814,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "<04 - Safe Publisher>",
+          "value": "n9vSyGMDbR2iXbUX",
           "cachedResultName": "04 - Safe Publisher"
         },
         "mode": "each",
@@ -1200,7 +1200,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "=⏳ Applying your feedback to Draft #{{ $(\"Auth & Dedup Telegram Update\").item.json.rev_draft_id }} via Gemini...",
+        "text": "=⏳ Applying your feedback to Draft #{{ $(\"Auth & Dedup Telegram Update\").item.json.rev_draft_id }} via Claude revision pipeline...",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -1226,7 +1226,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "<02 - Draft Pipeline>",
+          "value": "6j8cPRyRH0bdslpQ",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -1376,7 +1376,7 @@
           "__rl": true,
           "cachedResultName": "01 - Research Engine",
           "mode": "id",
-          "value": "<01 - Research Engine>"
+          "value": "JaTcfgibr1DbEqUj"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
@@ -1468,7 +1468,7 @@
           "__rl": true,
           "cachedResultName": "01b - Grok Social Intelligence",
           "mode": "id",
-          "value": "<01b - Grok Social Intelligence>"
+          "value": "IHYo3JGz8RuC5oOt"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
@@ -1561,7 +1561,7 @@
           "__rl": true,
           "cachedResultName": "01 - Research Engine",
           "mode": "id",
-          "value": "<01 - Research Engine>"
+          "value": "JaTcfgibr1DbEqUj"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
@@ -1604,7 +1604,7 @@
           "__rl": true,
           "cachedResultName": "01b - Grok Social Intelligence",
           "mode": "id",
-          "value": "<01b - Grok Social Intelligence>"
+          "value": "IHYo3JGz8RuC5oOt"
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",

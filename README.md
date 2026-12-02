@@ -8,6 +8,9 @@ Local-first, human-supervised AI editorial pipeline for **@TheAIDispatcher** on 
 
 - **Series 1 — In Case You Missed AI:** Broad 48-hour AI digest every two calendar days at `08:30 America/New_York`.
 - **Series 2 — AI Battle Labs:** Competitive weekly recap every Monday at `09:00 America/New_York` covering `[prev Mon 00:00 ET, current Mon 00:00 ET)`.
+- **Editorial & Research Architecture (ADR-009 / ADR-010):**
+  - *Research:* Official primary RSS/Atom/GitHub feeds (`01`) + isolated Grok social intelligence (`01b`, `grok-4.20-0309`) with non-grounded Gemini (`gemini-3.8-flash`) independent claim verification and physical restricted-lead firewall.
+  - *Editorial (Configurable Option B Routing):* Anthropic Claude Opus 5.5 (`claude-opus-5-5`, `effort: "low"`) for General AI News and AI Battle Labs initial drafts; Claude Sonnet 5.5 (`claude-sonnet-5-5`, `effort: "low"`) for fast Telegram interactive revisions — all per-task models configurable via `dispatcher.runtime_config`.
 - **Editorial Control Plane:** Private Telegram bot (local dev via `getUpdates` polling; production via authenticated HTTPS webhook).
 - **Orchestration:** Isolated local n8n v3.4.1 on `http://localhost:5679` (Docker project `ai-dispatcher`, completely isolated from `signalpulse-n8n` on `5678`).
 - **State & Safety Gates:** Supabase Postgres 17 private `dispatcher` schema with immutable audit tables, Row-Level Security, and transactional state-machine RPCs.

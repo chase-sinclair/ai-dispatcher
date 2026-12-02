@@ -98,6 +98,15 @@
         "Auth & Dedup Telegram Update",
         "Route Editorial Action"
       ]
+    },
+    {
+      "name": "Research Command",
+      "description": "Polls verified official AI primary feeds via 01 - Research Engine and replies with coverage summary and cost.",
+      "nodeNames": [
+        "Ack /research",
+        "Run Research Engine",
+        "Send Research Summary"
+      ]
     }
   ],
   "nodes": [
@@ -126,7 +135,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with raw as (\n  select $1::jsonb as u\n), cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as bot_env,\n    max(case when key = 'telegram_allowed_user_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_user_id,\n    max(case when key = 'telegram_chat_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_chat_id,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as approval_ttl_hours\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    (u ->> 'update_id')::bigint as update_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'id')::bigint, (u -> 'message' -> 'from' ->> 'id')::bigint) as sender_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'is_bot')::boolean, (u -> 'message' -> 'from' ->> 'is_bot')::boolean, false) as is_bot,\n    coalesce((u -> 'callback_query' -> 'message' -> 'chat' ->> 'id')::bigint, (u -> 'message' -> 'chat' ->> 'id')::bigint) as chat_id,\n    case when u ? 'callback_query' then 'callback_query' when u ? 'message' then 'message' else 'other' end as update_type,\n    trim(coalesce(u -> 'message' ->> 'text', '')) as msg_text,\n    (u -> 'message' -> 'reply_to_message' ->> 'message_id')::bigint as reply_to_message_id,\n    u -> 'callback_query' ->> 'id' as callback_id,\n    coalesce(u -> 'callback_query' ->> 'data', '') as callback_data,\n    (u -> 'callback_query' -> 'message' ->> 'message_id')::bigint as callback_message_id,\n    coalesce(u -> 'callback_query' -> 'message' ->> 'text', '') as callback_message_text\n  from raw\n), authorized as (\n  select p.*, c.bot_env, c.account_handle, c.publish_mode, c.approval_ttl_hours\n  from parsed p\n  cross join cfg c\n  where c.allowed_user_id is not null\n    and c.allowed_chat_id is not null\n    and p.update_id is not null\n    and p.is_bot = false\n    and p.sender_id = c.allowed_user_id\n    and p.chat_id = c.allowed_chat_id\n), dedup as (\n  insert into dispatcher.telegram_updates (bot_env, update_id, chat_id, sender_id, update_type, processing_state)\n  select bot_env, update_id, chat_id, sender_id, update_type, 'PROCESSED'\n  from authorized\n  on conflict (bot_env, update_id) do nothing\n  returning update_id\n), rev_match as (\n  select t.action_nonce as rev_token_nonce, t.draft_id as rev_draft_id, d.series as rev_series, d.is_fixture as rev_is_fixture\n  from authorized a\n  join dispatcher.telegram_action_tokens t\n    on t.action_type = 'revision_prompt'\n   and t.chat_id = a.chat_id\n   and t.telegram_message_id = a.reply_to_message_id\n   and t.consumed_at is null\n   and t.expires_at > now()\n  join dispatcher.drafts d on d.id = t.draft_id\n  where a.update_type = 'message' and a.reply_to_message_id is not null and a.msg_text <> ''\n  limit 1\n)\nselect\n  a.update_id,\n  a.sender_id,\n  a.chat_id::text as chat_id,\n  a.update_type,\n  a.msg_text,\n  a.callback_id,\n  a.callback_data,\n  case when a.callback_data ~ '^[arsx]:' then substring(a.callback_data from 3) else '' end as action_nonce,\n  a.callback_message_id,\n  a.callback_message_text,\n  a.account_handle,\n  a.publish_mode,\n  a.approval_ttl_hours,\n  rm.rev_token_nonce,\n  coalesce(rm.rev_draft_id, 0) as rev_draft_id,\n  coalesce(rm.rev_series, 'general') as rev_series,\n  coalesce(rm.rev_is_fixture, true) as rev_is_fixture,\n  case\n    when a.callback_data like 'a:%' then 'cb_approve'\n    when a.callback_data like 'r:%' then 'cb_revise'\n    when a.callback_data like 's:%' then 'cb_sources'\n    when a.callback_data like 'x:%' then 'cb_reject'\n    when a.msg_text ~* '^/digest([[:space:]]|@|$)' then 'cmd_digest'\n    when a.msg_text ~* '^/battle([[:space:]]|@|$)' then 'cmd_battle'\n    when a.msg_text ~* '^/(status|pending|help|start)([[:space:]]|@|$)' then 'cmd_info'\n    when rm.rev_token_nonce is not null then 'reply_revision'\n    else 'ignored'\n  end as route\nfrom authorized a\njoin dedup d on d.update_id = a.update_id\nleft join rev_match rm on true;",
+        "query": "with raw as (\n  select $1::jsonb as u\n), cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as bot_env,\n    max(case when key = 'telegram_allowed_user_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_user_id,\n    max(case when key = 'telegram_chat_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_chat_id,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as approval_ttl_hours\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    (u ->> 'update_id')::bigint as update_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'id')::bigint, (u -> 'message' -> 'from' ->> 'id')::bigint) as sender_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'is_bot')::boolean, (u -> 'message' -> 'from' ->> 'is_bot')::boolean, false) as is_bot,\n    coalesce((u -> 'callback_query' -> 'message' -> 'chat' ->> 'id')::bigint, (u -> 'message' -> 'chat' ->> 'id')::bigint) as chat_id,\n    case when u ? 'callback_query' then 'callback_query' when u ? 'message' then 'message' else 'other' end as update_type,\n    trim(coalesce(u -> 'message' ->> 'text', '')) as msg_text,\n    (u -> 'message' -> 'reply_to_message' ->> 'message_id')::bigint as reply_to_message_id,\n    u -> 'callback_query' ->> 'id' as callback_id,\n    coalesce(u -> 'callback_query' ->> 'data', '') as callback_data,\n    (u -> 'callback_query' -> 'message' ->> 'message_id')::bigint as callback_message_id,\n    coalesce(u -> 'callback_query' -> 'message' ->> 'text', '') as callback_message_text\n  from raw\n), authorized as (\n  select p.*, c.bot_env, c.account_handle, c.publish_mode, c.approval_ttl_hours\n  from parsed p\n  cross join cfg c\n  where c.allowed_user_id is not null\n    and c.allowed_chat_id is not null\n    and p.update_id is not null\n    and p.is_bot = false\n    and p.sender_id = c.allowed_user_id\n    and p.chat_id = c.allowed_chat_id\n), dedup as (\n  insert into dispatcher.telegram_updates (bot_env, update_id, chat_id, sender_id, update_type, processing_state)\n  select bot_env, update_id, chat_id, sender_id, update_type, 'PROCESSED'\n  from authorized\n  on conflict (bot_env, update_id) do nothing\n  returning update_id\n), rev_match as (\n  select t.action_nonce as rev_token_nonce, t.draft_id as rev_draft_id, d.series as rev_series, d.is_fixture as rev_is_fixture\n  from authorized a\n  join dispatcher.telegram_action_tokens t\n    on t.action_type = 'revision_prompt'\n   and t.chat_id = a.chat_id\n   and t.telegram_message_id = a.reply_to_message_id\n   and t.consumed_at is null\n   and t.expires_at > now()\n  join dispatcher.drafts d on d.id = t.draft_id\n  where a.update_type = 'message' and a.reply_to_message_id is not null and a.msg_text <> ''\n  limit 1\n)\nselect\n  a.update_id,\n  a.sender_id,\n  a.chat_id::text as chat_id,\n  a.update_type,\n  a.msg_text,\n  (a.msg_text ~* '[[:space:]]fixture([[:space:]]|$)') as req_use_fixtures,\n  (a.msg_text ~* '[[:space:]]force([[:space:]]|$)') as req_force_refresh,\n  a.callback_id,\n  a.callback_data,\n  case when a.callback_data ~ '^[arsx]:' then substring(a.callback_data from 3) else '' end as action_nonce,\n  a.callback_message_id,\n  a.callback_message_text,\n  a.account_handle,\n  a.publish_mode,\n  a.approval_ttl_hours,\n  rm.rev_token_nonce,\n  coalesce(rm.rev_draft_id, 0) as rev_draft_id,\n  coalesce(rm.rev_series, 'general') as rev_series,\n  coalesce(rm.rev_is_fixture, false) as rev_is_fixture,\n  case\n    when a.callback_data like 'a:%' then 'cb_approve'\n    when a.callback_data like 'r:%' then 'cb_revise'\n    when a.callback_data like 's:%' then 'cb_sources'\n    when a.callback_data like 'x:%' then 'cb_reject'\n    when a.msg_text ~* '^/digest([[:space:]]|@|$)' then 'cmd_digest'\n    when a.msg_text ~* '^/battle([[:space:]]|@|$)' then 'cmd_battle'\n    when a.msg_text ~* '^/research([[:space:]]|@|$)' then 'cmd_research'\n    when a.msg_text ~* '^/(status|pending|help|start)([[:space:]]|@|$)' then 'cmd_info'\n    when rm.rev_token_nonce is not null then 'reply_revision'\n    else 'ignored'\n  end as route\nfrom authorized a\njoin dedup d on d.update_id = a.update_id\nleft join rev_match rm on true;",
         "options": {
           "queryReplacement": "={{ [JSON.stringify($(\"On Telegram Update\").item.json.body || $(\"On Telegram Update\").item.json)] }}"
         }
@@ -150,188 +159,211 @@
         "rules": {
           "values": [
             {
-              "renameOutput": true,
-              "outputKey": "cmd_digest",
               "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
+                "combinator": "and",
                 "conditions": [
                   {
                     "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "equals"
+                      "operation": "equals",
+                      "type": "string"
                     },
                     "rightValue": "cmd_digest"
                   }
                 ],
-                "combinator": "and"
-              }
-            },
-            {
-              "renameOutput": true,
-              "outputKey": "cmd_battle",
-              "conditions": {
                 "options": {
                   "caseSensitive": true,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
+                }
+              },
+              "outputKey": "cmd_digest",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
                 "conditions": [
                   {
                     "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "equals"
+                      "operation": "equals",
+                      "type": "string"
                     },
                     "rightValue": "cmd_battle"
                   }
                 ],
-                "combinator": "and"
-              }
-            },
-            {
-              "renameOutput": true,
-              "outputKey": "cmd_info",
-              "conditions": {
                 "options": {
                   "caseSensitive": true,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
+                }
+              },
+              "outputKey": "cmd_battle",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
                 "conditions": [
                   {
                     "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "equals"
+                      "operation": "equals",
+                      "type": "string"
                     },
                     "rightValue": "cmd_info"
                   }
                 ],
-                "combinator": "and"
-              }
-            },
-            {
-              "renameOutput": true,
-              "outputKey": "cb_approve",
-              "conditions": {
                 "options": {
                   "caseSensitive": true,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
+                }
+              },
+              "outputKey": "cmd_info",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
                 "conditions": [
                   {
                     "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "equals"
+                      "operation": "equals",
+                      "type": "string"
                     },
                     "rightValue": "cb_approve"
                   }
                 ],
-                "combinator": "and"
-              }
-            },
-            {
-              "renameOutput": true,
-              "outputKey": "cb_revise",
-              "conditions": {
                 "options": {
                   "caseSensitive": true,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
+                }
+              },
+              "outputKey": "cb_approve",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
                 "conditions": [
                   {
                     "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "equals"
+                      "operation": "equals",
+                      "type": "string"
                     },
                     "rightValue": "cb_revise"
                   }
                 ],
-                "combinator": "and"
-              }
-            },
-            {
-              "renameOutput": true,
-              "outputKey": "cb_sources",
-              "conditions": {
                 "options": {
                   "caseSensitive": true,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
+                }
+              },
+              "outputKey": "cb_revise",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
                 "conditions": [
                   {
                     "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "equals"
+                      "operation": "equals",
+                      "type": "string"
                     },
                     "rightValue": "cb_sources"
                   }
                 ],
-                "combinator": "and"
-              }
-            },
-            {
-              "renameOutput": true,
-              "outputKey": "cb_reject",
-              "conditions": {
                 "options": {
                   "caseSensitive": true,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
+                }
+              },
+              "outputKey": "cb_sources",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
                 "conditions": [
                   {
                     "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "equals"
+                      "operation": "equals",
+                      "type": "string"
                     },
                     "rightValue": "cb_reject"
                   }
                 ],
-                "combinator": "and"
-              }
-            },
-            {
-              "renameOutput": true,
-              "outputKey": "reply_revision",
-              "conditions": {
                 "options": {
                   "caseSensitive": true,
                   "leftValue": "",
                   "typeValidation": "strict",
                   "version": 2
-                },
+                }
+              },
+              "outputKey": "cb_reject",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
                 "conditions": [
                   {
                     "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
                     "operator": {
-                      "type": "string",
-                      "operation": "equals"
+                      "operation": "equals",
+                      "type": "string"
                     },
                     "rightValue": "reply_revision"
                   }
                 ],
-                "combinator": "and"
-              }
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "reply_revision",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "cmd_research"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "cmd_research",
+              "renameOutput": true
             }
           ]
         },
@@ -353,7 +385,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "⏳ Generating In Case You Missed AI fixture draft via Gemini...",
+        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating In Case You Missed AI fixture draft via Gemini...\" : \"⏳ Generating In Case You Missed AI draft from verified primary sources via Gemini...\" }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -390,7 +422,7 @@
             "series": "general",
             "draft_id": 0,
             "feedback": "",
-            "use_fixtures": true,
+            "use_fixtures": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures }}",
             "chat_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}"
           },
           "schema": [
@@ -452,7 +484,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "⏳ Generating AI Battle Labs fixture draft via Gemini...",
+        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures ? \"⏳ Generating AI Battle Labs fixture draft via Gemini...\" : \"⏳ Generating AI Battle Labs draft from verified primary sources via Gemini...\" }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -489,7 +521,7 @@
             "series": "battle_labs",
             "draft_id": 0,
             "feedback": "",
-            "use_fixtures": true,
+            "use_fixtures": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_use_fixtures }}",
             "chat_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}"
           },
           "schema": [
@@ -549,7 +581,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end), 'true') as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end), 'false') as pub_enabled,\n    coalesce(max(case when key = 'gemini_model' then value #>> '{}' end), 'gemini-3.8-flash') as model\n  from dispatcher.runtime_config\n), pending as (\n  select coalesce(string_agg(format('#%s (%s v%s, %s)', id, series, current_version, status), E'\\n'), 'None') as pending_list\n  from dispatcher.drafts\n  where status in ('AWAITING_REVIEW', 'QA_PASSED', 'REVISION_REQUESTED', 'APPROVED')\n), spend as (\n  select coalesce(round(sum(cost_usd)::numeric, 4), 0) as month_usd\n  from dispatcher.usage_ledger\n  where created_at >= date_trunc('month', now())\n), unk as (\n  select count(*)::int as unknown_jobs from dispatcher.publish_jobs where state = 'PUBLISH_UNKNOWN'\n)\nselect\n  case\n    when $1 ~* '^/(help|start)' then\n      E'🤖 The AI Dispatcher Editorial Bot\\n\\nCommands:\\n/digest — Generate General AI News draft (fixture dry-run)\\n/battle — Generate AI Battle Labs draft (fixture dry-run)\\n/pending — List pending drafts\\n/status — Show mode, spend, schedules & alerts\\n/help — Show this help\\n\\nNote: Plain text messages never publish anything.'\n    when $1 ~* '^/pending' then\n      '📋 Pending drafts:' || E'\\n' || pending.pending_list\n    else\n      format(\n        E'📊 AI Dispatcher Status\\nEnv: %s | Model: %s\\nDRY_RUN: %s | PUBLISHING_ENABLED: %s\\nMonth-to-date API est.: $%s / $30.00\\nUnresolved PUBLISH_UNKNOWN: %s\\n\\nPending drafts:\\n%s',\n        cfg.env, cfg.model, cfg.dry_run, cfg.pub_enabled, spend.month_usd, unk.unknown_jobs, pending.pending_list\n      )\n  end as reply_text\nfrom cfg, pending, spend, unk;",
+        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end), 'true') as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end), 'false') as pub_enabled,\n    coalesce(max(case when key = 'gemini_model' then value #>> '{}' end), 'gemini-3.8-flash') as model\n  from dispatcher.runtime_config\n), pending as (\n  select coalesce(string_agg(format('#%s (%s v%s, %s)', id, series, current_version, status), E'\\n'), 'None') as pending_list\n  from dispatcher.drafts\n  where status in ('AWAITING_REVIEW', 'QA_PASSED', 'REVISION_REQUESTED', 'APPROVED')\n), spend as (\n  select coalesce(round(sum(cost_usd)::numeric, 4), 0) as month_usd\n  from dispatcher.usage_ledger\n  where created_at >= date_trunc('month', now())\n), unk as (\n  select count(*)::int as unknown_jobs from dispatcher.publish_jobs where state = 'PUBLISH_UNKNOWN'\n), srcs as (\n  select\n    count(*) filter (where enabled and source_type <> 'x_search')::int as enabled_feeds,\n    bool_or(enabled and source_type = 'x_search') as grok_enabled\n  from dispatcher.sources\n), evs as (\n  select count(*)::int as real_events_7d\n  from dispatcher.news_events\n  where is_fixture = false\n    and occurred_at >= now() - interval '7 days'\n)\nselect\n  case\n    when $1 ~* '^/(help|start)' then\n      E'🤖 The AI Dispatcher Editorial Bot\\n\\nCommands:\\n/research — Poll verified official AI primary feeds (/research force ignores cache)\\n/digest — Generate General AI News draft from real sources (/digest fixture for test)\\n/battle — Generate AI Battle Labs draft from real sources (/battle fixture for test)\\n/pending — List pending drafts\\n/status — Show mode, feeds, spend & alerts\\n/help — Show this help\\n\\nNote: Plain text messages never publish anything.'\n    when $1 ~* '^/pending' then\n      '📋 Pending drafts:' || E'\\n' || pending.pending_list\n    else\n      format(\n        E'📊 AI Dispatcher Status\\nEnv: %s | Model: %s\\nDRY_RUN: %s | PUBLISHING_ENABLED: %s\\nPrimary feeds: %s enabled (Grok x_search: %s)\\nVerified real events (7d): %s\\nMonth-to-date API est.: $%s / $30.00\\nUnresolved PUBLISH_UNKNOWN: %s\\n\\nPending drafts:\\n%s',\n        cfg.env, cfg.model, cfg.dry_run, cfg.pub_enabled,\n        srcs.enabled_feeds, case when coalesce(srcs.grok_enabled, false) then 'enabled' else 'disabled' end,\n        evs.real_events_7d, spend.month_usd, unk.unknown_jobs, pending.pending_list\n      )\n  end as reply_text\nfrom cfg, pending, spend, unk, srcs, evs;",
         "options": {
           "queryReplacement": "={{ [$(\"Auth & Dedup Telegram Update\").item.json.msg_text] }}"
         }
@@ -1160,6 +1192,98 @@
           "name": "Telegram Dispatcher Bot"
         }
       }
+    },
+    {
+      "name": "Ack /research",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        1760
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_force_refresh ? \"🔎 Force-polling official AI primary feeds (bypassing HTTP cache)...\" : \"🔎 Polling verified official AI primary feeds...\" }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Run Research Engine",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        944,
+        1760
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "01 - Research Engine",
+          "mode": "id",
+          "value": "01 - Research Engine"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "window_hours",
+              "id": "window_hours",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "force_refresh",
+              "id": "force_refresh",
+              "required": false,
+              "type": "boolean"
+            }
+          ],
+          "value": {
+            "force_refresh": "={{ $(\"Auth & Dedup Telegram Update\").item.json.req_force_refresh }}",
+            "window_hours": 168
+          }
+        }
+      }
+    },
+    {
+      "name": "Send Research Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1168,
+        1760
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const res = $(\"Run Research Engine\").first().json || {};\n  const cs = res.coverage_summary || {};\n  const warns = Array.isArray(cs.coverage_warnings) && cs.coverage_warnings.length\n    ? \"\\nWarnings:\\n- \" + cs.coverage_warnings.slice(0, 5).join(\"\\n- \")\n    : \"\";\n  const raw = \"🛰️ Research Run #\" + (res.run_id ?? \"?\") + \" — \" + (res.status || \"DONE\")\n    + \"\\nFeeds: \" + (cs.sources_checked ?? 0) + \" checked (\" + (cs.sources_200 ?? 0) + \" updated, \" + (cs.sources_304 ?? 0) + \" cached 304, \" + (cs.sources_failed ?? 0) + \" failed)\"\n    + \"\\nItems: \" + (cs.items_scanned ?? 0) + \" scanned | \" + (cs.items_in_window ?? 0) + \" in window | \" + (cs.items_new ?? 0) + \" new\"\n    + \"\\nEvents: \" + (cs.events_upserted ?? 0) + \" verified | \" + (cs.evidence_upserted ?? 0) + \" evidence URLs | \" + (cs.skipped_low_signal ?? 0) + \" low-signal skipped\"\n    + \"\\nGemini est. cost: $\" + Number(cs.cost_usd || 0).toFixed(4)\n    + warns;\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
     }
   ],
   "connections": {
@@ -1239,6 +1363,13 @@
         [
           {
             "node": "Consume Revision Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ack /research",
             "type": "main",
             "index": 0
           }
@@ -1443,6 +1574,28 @@
         [
           {
             "node": "Run Draft Pipeline (Revise)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack /research": {
+      "main": [
+        [
+          {
+            "node": "Run Research Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Research Engine": {
+      "main": [
+        [
+          {
+            "node": "Send Research Summary",
             "type": "main",
             "index": 0
           }

@@ -1,6 +1,6 @@
 {
-  "_notice": "Initial primary-source registry. All sources start disabled (`enabled: false`) until endpoints, feed formats, robots/terms, and fetch stability are verified in Milestone 3.",
-  "version": "1.0",
+  "_notice": "Verified primary-source registry (Milestone 3). Only live-verified official RSS/Atom/GitHub release feeds are enabled. Anthropic News, Meta AI Blog, and xAI News do not publish native official RSS feeds; their official GitHub releases / corporate feeds are enabled now, and isolated Grok x_search lead discovery remains disabled until enabled later.",
+  "version": "1.1",
   "sources": [
     {
       "source_id": "openai-news",
@@ -13,33 +13,59 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": false
+      "enabled": true
     },
     {
-      "source_id": "anthropic-news",
-      "name": "Anthropic News",
-      "source_type": "rss",
-      "url": "https://www.anthropic.com/news",
+      "source_id": "openai-codex-releases",
+      "name": "OpenAI Codex Releases",
+      "source_type": "github_releases",
+      "url": "https://github.com/openai/codex/releases.atom",
+      "companies": ["OpenAI"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "anthropic-claude-code-releases",
+      "name": "Anthropic Claude Code Releases",
+      "source_type": "github_releases",
+      "url": "https://github.com/anthropics/claude-code/releases.atom",
       "companies": ["Anthropic"],
       "trust_tier": "official",
       "rights_policy": "public_primary",
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": false
+      "enabled": true
+    },
+    {
+      "source_id": "anthropic-sdk-python-releases",
+      "name": "Anthropic Python SDK Releases",
+      "source_type": "github_releases",
+      "url": "https://github.com/anthropics/anthropic-sdk-python/releases.atom",
+      "companies": ["Anthropic"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
     },
     {
       "source_id": "google-ai-blog",
       "name": "Google Blog — AI",
       "source_type": "rss",
-      "url": "https://blog.google/technology/ai/rss/",
+      "url": "https://blog.google/innovation-and-ai/technology/ai/rss/",
       "companies": ["Gemini"],
       "trust_tier": "official",
       "rights_policy": "public_primary",
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": false
+      "enabled": true
     },
     {
       "source_id": "deepmind-blog",
@@ -52,33 +78,59 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "google-dev-blog",
+      "name": "Google Developers Blog",
+      "source_type": "rss",
+      "url": "https://developers.googleblog.com/rss/",
+      "companies": ["Gemini"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
       "enabled": false
     },
     {
-      "source_id": "meta-ai-blog",
-      "name": "Meta AI Blog",
+      "source_id": "meta-eng-ml",
+      "name": "Meta Engineering — ML Applications",
       "source_type": "rss",
-      "url": "https://ai.meta.com/blog/",
+      "url": "https://engineering.fb.com/category/ml-applications/feed/",
       "companies": ["Meta"],
       "trust_tier": "official",
       "rights_policy": "public_primary",
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": false
+      "enabled": true
     },
     {
-      "source_id": "xai-news",
-      "name": "xAI News",
+      "source_id": "meta-newsroom",
+      "name": "Meta Newsroom",
       "source_type": "rss",
-      "url": "https://x.ai/news",
+      "url": "https://about.fb.com/feed/",
+      "companies": ["Meta"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "xai-sdk-python-releases",
+      "name": "xAI Python SDK Releases",
+      "source_type": "github_releases",
+      "url": "https://github.com/xai-org/xai-sdk-python/releases.atom",
       "companies": ["Grok"],
       "trust_tier": "official",
       "rights_policy": "public_primary",
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": false
+      "enabled": true
     },
     {
       "source_id": "huggingface-blog",
@@ -91,19 +143,84 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": false
+      "enabled": true
     },
     {
-      "source_id": "arxiv-cs-ai",
-      "name": "arXiv cs.AI / cs.CL",
-      "source_type": "arxiv",
-      "url": "https://export.arxiv.org/api/query",
+      "source_id": "microsoft-foundry-blog",
+      "name": "Microsoft AI Foundry Blog",
+      "source_type": "rss",
+      "url": "https://devblogs.microsoft.com/foundry/feed/",
+      "companies": ["Ecosystem"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "aws-ml-blog",
+      "name": "AWS Machine Learning Blog",
+      "source_type": "rss",
+      "url": "https://aws.amazon.com/blogs/machine-learning/feed/",
+      "companies": ["Ecosystem"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "ollama-releases",
+      "name": "Ollama Releases",
+      "source_type": "github_releases",
+      "url": "https://github.com/ollama/ollama/releases.atom",
+      "companies": ["Ecosystem"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "vllm-releases",
+      "name": "vLLM Releases",
+      "source_type": "github_releases",
+      "url": "https://github.com/vllm-project/vllm/releases.atom",
+      "companies": ["Ecosystem"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "pytorch-blog",
+      "name": "PyTorch Blog",
+      "source_type": "rss",
+      "url": "https://pytorch.org/blog/feed/",
       "companies": ["Ecosystem"],
       "trust_tier": "primary_research",
       "rights_policy": "public_primary",
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "arxiv-cs-ai",
+      "name": "arXiv cs.AI Daily RSS",
+      "source_type": "arxiv",
+      "url": "https://rss.arxiv.org/rss/cs.AI",
+      "companies": ["Ecosystem"],
+      "trust_tier": "primary_research",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 720,
       "enabled": false
     },
     {

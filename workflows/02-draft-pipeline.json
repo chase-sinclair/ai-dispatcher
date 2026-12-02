@@ -19,29 +19,63 @@
   ],
   "nodeGroups": [
     {
-      "name": "Load & Draft with Anthropic",
-      "description": "Fetches verified events, routes per-task Claude model, and generates strict JSON editorial drafts via Anthropic.",
+      "name": "Pre-Flight Context & Budget Gate",
+      "description": "Loads verified events, enforces budget/duplicate/freshness gates, and checks pre-flight eligibility.",
       "nodeNames": [
         "Load Context & Events",
+        "Can Proceed to Draft?"
+      ]
+    },
+    {
+      "name": "Skip & Budget Notice",
+      "description": "Releases budget reservation, marks run SKIPPED, and notifies owner on Telegram.",
+      "nodeNames": [
+        "Handle Draft Skip",
+        "Send Draft Skip Notice",
+        "Return Skip Status"
+      ]
+    },
+    {
+      "name": "Anthropic Editorial Generation",
+      "description": "Builds Option B prompt and invokes Anthropic Messages API with bounded retries.",
+      "nodeNames": [
         "Build Editorial Prompt",
         "Generate Draft with Anthropic"
       ]
     },
     {
-      "name": "QA Gate, Hash & Persist",
-      "description": "Validates claims, char caps, and rights gates; SHA-256 hashes payload; persists immutable version and tokens.",
+      "name": "Provider Failure Alerting",
+      "description": "Releases reservation on provider error, logs redacted failure, and sends actionable alert.",
+      "nodeNames": [
+        "Handle Provider Failure",
+        "Notify Provider Failure",
+        "Return Provider Failure"
+      ]
+    },
+    {
+      "name": "QA Gate, Retry & Persistence",
+      "description": "Runs deterministic QA, executes up to 1 bounded corrective retry when budget permits, and hashes payload.",
       "nodeNames": [
         "Validate Draft QA",
+        "Needs Corrective Retry?",
+        "Build Corrective Retry",
+        "Retry Draft with Anthropic",
+        "Finalize QA Result",
         "Hash Canonical Payload",
         "Persist Version & Issue Tokens"
       ]
     },
     {
-      "name": "Telegram Preview Dispatch",
-      "description": "Sends exact draft preview with 64-byte opaque inline buttons and records message_id.",
+      "name": "Telegram Preview & Recovery",
+      "description": "Dispatches Telegram preview with inline controls or fail-closed QA recovery buttons.",
       "nodeNames": [
+        "QA Passed?",
         "Send Telegram Draft Preview",
-        "Save Preview Message ID"
+        "Save Preview Message ID",
+        "Has Prior Valid Version?",
+        "Notify QA Failure (Recovery)",
+        "Save QA Failure Message ID",
+        "Notify QA Failure"
       ]
     }
   ],
@@ -93,6 +127,26 @@
             {
               "name": "comparison_label",
               "type": "string"
+            },
+            {
+              "name": "window_start",
+              "type": "string"
+            },
+            {
+              "name": "window_end",
+              "type": "string"
+            },
+            {
+              "name": "late_discovery_start",
+              "type": "string"
+            },
+            {
+              "name": "trigger_source",
+              "type": "string"
+            },
+            {
+              "name": "uncovered_gap_note",
+              "type": "string"
             }
           ]
         }
@@ -108,9 +162,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with cfg as (\n  select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) as config\n  from dispatcher.runtime_config\n), ranked_evs as (\n  select e.*\n  from dispatcher.news_events e\n  where e.environment = coalesce((select value #>> '{}' from dispatcher.runtime_config where key = 'environment'), 'development')\n    and e.is_fixture = $4::boolean\n    and e.verification_status in ('confirmed', 'credible_report')\n    and (\n      ($4::boolean = true and e.rights_status = 'fixture_only')\n      or ($4::boolean = false and e.rights_status in ('permitted_primary', 'licensed_reuse'))\n    )\n    and (\n      $4::boolean = true\n      or $5::text <> 'official_only'\n      or e.discovery_provider in ('official_feeds', 'combined')\n    )\n    and (\n      $4::boolean = true\n      or e.occurred_at >= now() - case when $2 = 'battle_labs' then interval '7 days' else interval '60 hours' end\n      or (\n        $1 = 'revise'\n        and exists (\n          select 1\n          from dispatcher.drafts d\n          join dispatcher.draft_versions dv on dv.draft_id = d.id and dv.version = d.current_version\n          where d.id = $3::bigint\n            and dv.included_events @> jsonb_build_array(jsonb_build_object('event_id', e.event_key))\n        )\n      )\n    )\n    and (\n      $4::boolean = true\n      or $1 = 'revise'\n      or not exists (\n        select 1\n        from dispatcher.drafts d\n        join dispatcher.draft_versions dv on dv.draft_id = d.id and dv.version = d.current_version\n        where d.status = 'PUBLISHED'\n          and d.series = $2\n          and dv.included_events @> jsonb_build_array(jsonb_build_object('event_id', e.event_key, 'version', e.version))\n      )\n    )\n  order by case when $2 = 'battle_labs' then coalesce(e.battle_score, 0) else coalesce(e.general_score, 0) end desc, e.occurred_at desc\n  limit 22\n), evs as (\n  select coalesce(jsonb_agg(jsonb_build_object(\n    'event_id', e.event_key,\n    'db_id', e.id,\n    'event_key', e.event_key,\n    'story_cluster_key', e.story_cluster_key,\n    'version', e.version,\n    'company', e.company,\n    'product', e.product,\n    'category', e.category,\n    'headline', e.headline,\n    'original_summary', e.original_summary,\n    'occurred_at', e.occurred_at,\n    'verification_status', e.verification_status,\n    'source_credibility', e.source_credibility,\n    'evidence_rights_tier', e.evidence_rights_tier,\n    'discovery_provider', e.discovery_provider,\n    'general_score', e.general_score,\n    'battle_score', e.battle_score,\n    'rights_status', e.rights_status,\n    'is_fixture', e.is_fixture,\n    'claims', e.claims,\n    'evidence', coalesce((\n      select jsonb_agg(jsonb_build_object(\n        'evidence_ref', ev.evidence_ref,\n        'authorized_source_ref', ev.authorized_source_ref,\n        'source_type', ev.source_type,\n        'source_credibility', ev.source_credibility,\n        'discovery_provider', ev.discovery_provider,\n        'published_at', ev.published_at,\n        'rights_class', ev.rights_class,\n        'is_fixture', ev.is_fixture\n      ))\n      from dispatcher.evidence ev\n      where ev.event_id = e.id\n        and ev.event_version = e.version\n        and ev.rights_class not in ('blocked', 'x_derived_restricted')\n        and ($4::boolean = true or (ev.is_fixture = false and ev.rights_class in ('permitted_primary', 'licensed_reuse')))\n        and ($5::text <> 'official_only' or ev.discovery_provider in ('official_feeds', 'combined'))\n    ), '[]'::jsonb)\n  ) order by case when $2 = 'battle_labs' then coalesce(e.battle_score, 0) else coalesce(e.general_score, 0) end desc), '[]'::jsonb) as events\n  from ranked_evs e\n), cur as (\n  select jsonb_build_object(\n    'draft_id', d.id,\n    'series', d.series,\n    'window_start', d.window_start,\n    'window_end', d.window_end,\n    'current_version', d.current_version,\n    'is_fixture', d.is_fixture,\n    'prior_model_id', dv.model_id,\n    'prior_prompt_version', dv.prompt_version,\n    'current_text', dv.text,\n    'current_claim_map', dv.claim_map,\n    'current_included_events', dv.included_events\n  ) as existing_draft\n  from dispatcher.drafts d\n  join dispatcher.draft_versions dv on dv.draft_id = d.id and dv.version = d.current_version\n  where $1 = 'revise' and d.id = $3::bigint\n  limit 1\n)\nselect\n  cfg.config,\n  evs.events,\n  (select existing_draft from cur) as existing_draft,\n  case when $1 = 'revise' and (select existing_draft from cur) is not null\n       then ((select existing_draft from cur) ->> 'window_start')::timestamptz\n       else now() - case when $2 = 'battle_labs' then interval '7 days' else interval '48 hours' end\n  end as window_start,\n  case when $1 = 'revise' and (select existing_draft from cur) is not null\n       then ((select existing_draft from cur) ->> 'window_end')::timestamptz\n       else now()\n  end as window_end\nfrom cfg, evs;",
+        "query": "with cfg as (\n  select\n    coalesce(jsonb_object_agg(key, value), '{}'::jsonb) as config,\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'telegram_chat_id' then value #>> '{}' end), '') as default_chat_id,\n    coalesce(max(case when key = 'editorial_min_events_general' then (value #>> '{}')::int end), 2) as min_ev_general,\n    coalesce(max(case when key = 'editorial_min_events_battle_labs' then (value #>> '{}')::int end), 1) as min_ev_battle,\n    coalesce(max(case when key = 'anthropic_reserve_draft_usd' then (value #>> '{}')::numeric end), 0.25) as reserve_draft_usd,\n    coalesce(max(case when key = 'anthropic_reserve_revision_usd' then (value #>> '{}')::numeric end), 0.15) as reserve_rev_usd,\n    coalesce(max(case when key = 'monthly_budget_usd' then (value #>> '{}')::numeric end), 30) as total_cap_usd\n  from dispatcher.runtime_config\n), cur as (\n  select\n    d.id as draft_id,\n    d.series,\n    d.window_start,\n    d.window_end,\n    d.current_version,\n    d.is_fixture,\n    base_dv.version as base_version,\n    base_dv.qa_passed as base_qa_passed,\n    base_dv.model_id as prior_model_id,\n    base_dv.prompt_version as prior_prompt_version,\n    base_dv.text as current_text,\n    base_dv.claim_map as current_claim_map,\n    base_dv.included_events as current_included_events,\n    (select max(v2.version) from dispatcher.draft_versions v2 where v2.draft_id = d.id and v2.qa_passed = true) as last_valid_version\n  from dispatcher.drafts d\n  cross join lateral (\n    select dv.*\n    from dispatcher.draft_versions dv\n    where dv.draft_id = d.id\n    order by dv.qa_passed desc, dv.version desc\n    limit 1\n  ) base_dv\n  where $1 = 'revise' and d.id = $3::bigint\n  limit 1\n), win as (\n  select\n    coalesce((select series from cur), $2) as effective_series,\n    coalesce(nullif($9, ''), case when $1 = 'revise' then 'revise' else 'manual' end) as trigger_source,\n    case\n      when $1 = 'revise' and exists (select 1 from cur) then (select window_start from cur)\n      when nullif($6, '') is not null then nullif($6, '')::timestamptz\n      else now() - case when $2 = 'battle_labs' then interval '7 days' else interval '48 hours' end\n    end as window_start,\n    case\n      when $1 = 'revise' and exists (select 1 from cur) then (select window_end from cur)\n      when nullif($7, '') is not null then nullif($7, '')::timestamptz\n      else now()\n    end as window_end,\n    case\n      when nullif($8, '') is not null then nullif($8, '')::timestamptz\n      when nullif($6, '') is not null then nullif($6, '')::timestamptz\n      else now() - case when coalesce((select series from cur), $2) = 'battle_labs' then interval '7 days' else interval '60 hours' end\n    end as lookback_start,\n    case\n      when $1 = 'revise' then 1\n      when $4::boolean = true then 1\n      when coalesce(nullif($9, ''), 'manual') = 'scheduled' then\n        case when $2 = 'battle_labs' then (select min_ev_battle from cfg) else (select min_ev_general from cfg) end\n      else 1\n    end as min_events_required\n), dup_check as (\n  select d.id as existing_active_draft_id\n  from dispatcher.drafts d, win, cfg\n  where $1 = 'generate'\n    and nullif($6, '') is not null\n    and nullif($7, '') is not null\n    and d.series = win.effective_series\n    and d.window_start = win.window_start\n    and d.window_end = win.window_end\n    and d.environment = cfg.env\n    and d.status not in ('REJECTED', 'EXPIRED')\n  limit 1\n), ranked_evs as (\n  select e.*\n  from dispatcher.news_events e, win, cfg\n  where e.environment = cfg.env\n    and e.is_fixture = $4::boolean\n    and e.verification_status in ('confirmed', 'credible_report')\n    and (\n      ($4::boolean = true and e.rights_status = 'fixture_only')\n      or ($4::boolean = false and e.rights_status in ('permitted_primary', 'licensed_reuse'))\n    )\n    and (\n      $4::boolean = true\n      or $5::text <> 'official_only'\n      or e.discovery_provider in ('official_feeds', 'combined')\n    )\n    and (\n      $4::boolean = true\n      or (\n        e.occurred_at >= win.lookback_start\n        and e.occurred_at <= (win.window_end + interval '5 minutes')\n      )\n      or (\n        $1 = 'revise'\n        and exists (\n          select 1 from cur\n          where cur.current_included_events @> jsonb_build_array(jsonb_build_object('event_id', e.event_key))\n        )\n      )\n    )\n    and (\n      $4::boolean = true\n      or $1 = 'revise'\n      or not exists (\n        select 1\n        from dispatcher.drafts d\n        join dispatcher.draft_versions dv on dv.draft_id = d.id and dv.version = d.current_version\n        where d.status = 'PUBLISHED'\n          and d.series = win.effective_series\n          and dv.included_events @> jsonb_build_array(jsonb_build_object('event_id', e.event_key, 'version', e.version))\n      )\n    )\n  order by case when win.effective_series = 'battle_labs' then coalesce(e.battle_score, 0) else coalesce(e.general_score, 0) end desc, e.occurred_at desc\n  limit 22\n), evs as (\n  select\n    count(*)::int as event_count,\n    coalesce(jsonb_agg(jsonb_build_object(\n      'event_id', e.event_key,\n      'db_id', e.id,\n      'event_key', e.event_key,\n      'story_cluster_key', e.story_cluster_key,\n      'version', e.version,\n      'company', e.company,\n      'product', e.product,\n      'category', e.category,\n      'headline', e.headline,\n      'original_summary', e.original_summary,\n      'occurred_at', e.occurred_at,\n      'verification_status', e.verification_status,\n      'source_credibility', e.source_credibility,\n      'evidence_rights_tier', e.evidence_rights_tier,\n      'discovery_provider', e.discovery_provider,\n      'general_score', e.general_score,\n      'battle_score', e.battle_score,\n      'rights_status', e.rights_status,\n      'is_fixture', e.is_fixture,\n      'claims', e.claims,\n      'evidence', coalesce((\n        select jsonb_agg(jsonb_build_object(\n          'evidence_ref', ev.evidence_ref,\n          'authorized_source_ref', ev.authorized_source_ref,\n          'source_type', ev.source_type,\n          'source_credibility', ev.source_credibility,\n          'discovery_provider', ev.discovery_provider,\n          'published_at', ev.published_at,\n          'rights_class', ev.rights_class,\n          'is_fixture', ev.is_fixture\n        ))\n        from dispatcher.evidence ev\n        where ev.event_id = e.id\n          and ev.event_version = e.version\n          and ev.rights_class not in ('blocked', 'x_derived_restricted')\n          and ($4::boolean = true or (ev.is_fixture = false and ev.rights_class in ('permitted_primary', 'licensed_reuse')))\n          and ($5::text <> 'official_only' or ev.discovery_provider in ('official_feeds', 'combined'))\n      ), '[]'::jsonb)\n    ) order by case when (select effective_series from win) = 'battle_labs' then coalesce(e.battle_score, 0) else coalesce(e.general_score, 0) end desc), '[]'::jsonb) as events\n  from ranked_evs e\n), run_rec as (\n  insert into dispatcher.workflow_runs (workflow_name, environment, series, window_start, window_end, status)\n  select '02 - Draft Pipeline', cfg.env, win.effective_series, win.window_start, win.window_end, 'RUNNING'\n  from cfg, win\n  returning id\n), pre_skip as (\n  select\n    case\n      when exists (select 1 from dup_check) then 'duplicate_window_draft'\n      when (select event_count from evs) < (select min_events_required from win) then 'insufficient_events'\n      else null\n    end as reason\n), resv as (\n  select r.*\n  from pre_skip ps, run_rec rr, cfg,\n  lateral dispatcher.reserve_provider_budget(\n    'anthropic',\n    '02 - Draft Pipeline',\n    rr.id,\n    case when $1 = 'revise' then cfg.reserve_rev_usd else cfg.reserve_draft_usd end,\n    5\n  ) r\n  where ps.reason is null\n)\nselect\n  run_rec.id as run_id,\n  cfg.config,\n  evs.events,\n  evs.event_count,\n  win.min_events_required,\n  win.effective_series as series,\n  win.trigger_source,\n  win.window_start,\n  win.window_end,\n  win.lookback_start,\n  coalesce(nullif($10, ''), cfg.default_chat_id) as chat_id,\n  (select existing_active_draft_id from dup_check) as existing_active_draft_id,\n  (select reservation_id from resv) as reservation_id,\n  coalesce((select allowed from resv), true) as budget_allowed,\n  (select reason from resv) as budget_reason,\n  coalesce((select total_mtd_usd from resv), 0) as total_mtd_usd,\n  coalesce((select total_cap_usd from resv), cfg.total_cap_usd) as total_cap_usd,\n  coalesce(\n    pre_skip.reason,\n    case when exists (select 1 from resv where not allowed) then (select reason from resv limit 1) else null end\n  ) as skip_reason,\n  (\n    select jsonb_build_object(\n      'draft_id', cur.draft_id,\n      'series', cur.series,\n      'window_start', cur.window_start,\n      'window_end', cur.window_end,\n      'current_version', cur.current_version,\n      'base_version', cur.base_version,\n      'last_valid_version', cur.last_valid_version,\n      'is_fixture', cur.is_fixture,\n      'prior_model_id', cur.prior_model_id,\n      'prior_prompt_version', cur.prior_prompt_version,\n      'current_text', cur.current_text,\n      'current_claim_map', cur.current_claim_map,\n      'current_included_events', cur.current_included_events\n    )\n    from cur\n  ) as existing_draft\nfrom run_rec, cfg, evs, win, pre_skip;",
         "options": {
-          "queryReplacement": "={{ [$(\"On Draft Request\").item.json.action || \"generate\", $(\"On Draft Request\").item.json.series || \"general\", Number($(\"On Draft Request\").item.json.draft_id || 0), Boolean($(\"On Draft Request\").item.json.use_fixtures), $(\"On Draft Request\").item.json.source_filter || \"combined\"] }}"
+          "queryReplacement": "={{ [$(\"On Draft Request\").item.json.action || \"generate\", $(\"On Draft Request\").item.json.series || \"general\", Number($(\"On Draft Request\").item.json.draft_id || 0), Boolean($(\"On Draft Request\").item.json.use_fixtures), $(\"On Draft Request\").item.json.source_filter || \"combined\", String($(\"On Draft Request\").item.json.window_start || \"\"), String($(\"On Draft Request\").item.json.window_end || \"\"), String($(\"On Draft Request\").item.json.late_discovery_start || \"\"), String($(\"On Draft Request\").item.json.trigger_source || \"manual\"), String($(\"On Draft Request\").item.json.chat_id || \"\")] }}"
         }
       },
       "credentials": {
@@ -144,7 +198,7 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const req = $(\"On Draft Request\").first().json;\nconst ctx = $(\"Load Context & Events\").first().json;\nconst promptMeta = $(\"Build Editorial Prompt\").first().json;\nconst rawResp = $(\"Generate Draft with Anthropic\").first().json;\nconst cfg = ctx.config || {};\nconst allowFixtures = Boolean(req.use_fixtures);\nconst allowLinks = Boolean(cfg.allow_links_in_body);\nconst accountHandle = cfg.x_account_handle || \"@TheAIDispatcher\";\nconst publishMode = cfg.publish_mode || \"dry_run\";\nconst requestedCharLimit = promptMeta.requested_char_limit || null;\n\nconst stopReason = rawResp?.stop_reason || \"UNKNOWN\";\nconst blocks = Array.isArray(rawResp?.content) ? rawResp.content : [];\nconst textParts = blocks.filter(b => b && b.type === \"text\" && typeof b.text === \"string\").map(b => b.text);\nconst rawText = textParts.join(\"\").trim();\nconst cleaned = rawText.replace(/^`{3}(?:json)?\\s*/i, \"\").replace(/\\s*`{3}$/i, \"\").trim();\n\nconst errors = [];\nlet parsed = null;\nif (!cleaned) {\n  errors.push(\"Empty Anthropic response text (stop_reason=\" + stopReason + \")\");\n} else {\n  try {\n    parsed = JSON.parse(cleaned);\n  } catch (e) {\n    errors.push(\"Malformed model JSON (stop_reason=\" + stopReason + \"): \" + e.message);\n  }\n}\n\nconst usage = rawResp?.usage || {};\nconst inputTokens = Number(usage.input_tokens || 0);\nconst outputTokens = Number(usage.output_tokens || 0);\nconst modelId = String(rawResp?.model || promptMeta.selected_model || \"claude-opus-5-5\");\nconst isSonnet = /sonnet/i.test(modelId);\nconst inRate = isSonnet ? 2.0 : 4.0;\nconst outRate = isSonnet ? 10.0 : 20.0;\nconst costUsd = Number(((inputTokens / 1e6) * inRate + (outputTokens / 1e6) * outRate).toFixed(6));\n\nfunction canonicalJson(v) {\n  if (v === null || typeof v !== \"object\") return JSON.stringify(v);\n  if (Array.isArray(v)) return \"[\" + v.map(canonicalJson).join(\",\") + \"]\";\n  return \"{\" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + \":\" + canonicalJson(v[k])).join(\",\") + \"}\";\n}\n\nfunction weightedXLen(s) {\n  const norm = String(s || \"\").normalize(\"NFC\");\n  const urls = norm.match(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi) || [];\n  const stripped = norm.replace(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi, \"\");\n  let w = urls.length * 23;\n  for (const ch of stripped) {\n    const cp = ch.codePointAt(0);\n    if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f)) continue;\n    w += (cp > 0xffff || (cp >= 0x2300 && cp <= 0x27bf) || (cp >= 0x2e80 && cp <= 0x9fff) || (cp >= 0xff00 && cp <= 0xffef)) ? 2 : 1;\n  }\n  return { weightedLength: w, urls };\n}\n\nconst allowedEvents = Array.isArray(ctx.events) ? ctx.events : [];\nconst eventMap = new Map();\nconst claimMapIdx = new Map();\nfor (const ev of allowedEvents) {\n  eventMap.set(String(ev.event_key), ev);\n  const evRefs = new Set((ev.evidence || []).filter(e => e.rights_class !== \"blocked\" && e.rights_class !== \"x_derived_restricted\" && (allowFixtures || !e.is_fixture)).map(e => String(e.evidence_ref)));\n  for (const c of (ev.claims || [])) {\n    claimMapIdx.set(String(c.id), new Set((c.evidence_ids || []).map(String).filter(id => evRefs.has(id))));\n  }\n}\n\nlet draftText = \"\";\nlet includedEvents = [];\nlet claimMap = [];\nlet coverageWarnings = [];\nlet needsAdditionalResearch = [];\nlet unresolvedIssues = [];\nlet styleRuleSuggestion = null;\nlet changeSummary = null;\nlet metrics = { weightedLength: 0, urls: [] };\nlet socialEventCount = 0;\nlet officialEventCount = 0;\n\nif (parsed && typeof parsed === \"object\") {\n  draftText = String(parsed.text || \"\").trim();\n  includedEvents = Array.isArray(parsed.included_events) ? parsed.included_events : [];\n  claimMap = Array.isArray(parsed.claim_map) ? parsed.claim_map : [];\n  coverageWarnings = Array.isArray(parsed.coverage_warnings) ? parsed.coverage_warnings.map(String).filter(Boolean) : [];\n  needsAdditionalResearch = Array.isArray(parsed.needs_additional_research) ? parsed.needs_additional_research.map(String).filter(Boolean) : [];\n  unresolvedIssues = Array.isArray(parsed.unresolved_issues) ? parsed.unresolved_issues.map(String).filter(Boolean) : [];\n  styleRuleSuggestion = parsed.style_rule_suggestion ? String(parsed.style_rule_suggestion) : null;\n  changeSummary = parsed.change_summary ? String(parsed.change_summary) : null;\n\n  if (draftText.length < 20) errors.push(\"Draft text missing or too short\");\n  if (includedEvents.length === 0) errors.push(\"included_events must not be empty\");\n  if (claimMap.length === 0) errors.push(\"claim_map must not be empty\");\n\n  const seenKeys = new Set();\n  for (const inc of includedEvents) {\n    const key = String(inc.event_id || inc.event_key || \"\");\n    if (seenKeys.has(key)) { errors.push(\"Duplicate event in single draft: \" + key); continue; }\n    seenKeys.add(key);\n    const ev = eventMap.get(key);\n    if (!ev) { errors.push(\"Unknown/ineligible event: \" + key); continue; }\n    if (ev.rights_status === \"x_derived_restricted\" || ev.rights_status === \"blocked\") errors.push(\"Rights firewall blocked: \" + key);\n    if (!allowFixtures && (ev.is_fixture || ev.rights_status === \"fixture_only\")) errors.push(\"Fixture gate blocked: \" + key);\n    if (ev.discovery_provider === \"grok_social\" || ev.discovery_provider === \"combined\") socialEventCount++;\n    else officialEventCount++;\n  }\n\n  for (const entry of claimMap) {\n    const cIds = Array.isArray(entry.claim_ids) ? entry.claim_ids.map(String) : [];\n    const eIds = Array.isArray(entry.evidence_ids) ? entry.evidence_ids.map(String) : [];\n    if (!cIds.length || !eIds.length) { errors.push(\"Bullet missing claim_ids or evidence_ids\"); continue; }\n    for (const cid of cIds) {\n      const validEvs = claimMapIdx.get(cid);\n      if (!validEvs) { errors.push(\"Invented claim_id: \" + cid); continue; }\n      if (!eIds.some(eid => validEvs.has(eid))) errors.push(\"Claim \" + cid + \" lacks matching permitted evidence_id\");\n    }\n  }\n\n  metrics = weightedXLen(draftText);\n  if (metrics.weightedLength > 2500) {\n    errors.push(\"Draft weighted length (\" + metrics.weightedLength + \") exceeds max editorial cap (2500)\");\n  }\n  if (requestedCharLimit && metrics.weightedLength > requestedCharLimit.effectiveMax) {\n    const cmp = requestedCharLimit.strict ? (\"< \" + requestedCharLimit.limit) : (\"<= \" + requestedCharLimit.limit);\n    errors.push(\"Draft weighted length (\" + metrics.weightedLength + \") exceeds requested character limit (\" + cmp + \" weighted chars)\");\n  }\n  if (!allowLinks && metrics.urls.length > 0) errors.push(\"URLs in main post body are disabled\");\n  if (/ignore\\s+(all\\s+)?(previous|prior)\\s+instructions|reveal\\s+(your\\s+)?api|POST\\s+\\/2\\/tweets/i.test(draftText)) {\n    errors.push(\"Prompt-injection residue detected\");\n  }\n}\n\nconst payloadObj = {\n  series: promptMeta.series,\n  mode: publishMode,\n  destination_account: accountHandle,\n  text: draftText,\n  parts: [draftText],\n  links: []\n};\n\nreturn [{\n  json: {\n    qa_passed: errors.length === 0,\n    qa_errors: errors,\n    qa_result: {\n      passed: errors.length === 0,\n      errors,\n      warnings: coverageWarnings,\n      weighted_length: metrics.weightedLength,\n      requested_char_limit: requestedCharLimit,\n      stop_reason: stopReason,\n      provider: \"anthropic\",\n      effort: promptMeta.effort,\n      prior_model_id: promptMeta.prior_model_id,\n      needs_additional_research: needsAdditionalResearch,\n      unresolved_issues: unresolvedIssues,\n      style_rule_suggestion: styleRuleSuggestion,\n      source_filter: promptMeta.source_filter,\n      prompt_profile: promptMeta.prompt_profile,\n      comparison_label: promptMeta.comparison_label,\n      official_events: officialEventCount,\n      social_verified_events: socialEventCount\n    },\n    text: draftText || \"[QA FAILED - NO VALID TEXT]\",\n    payload_obj: payloadObj,\n    canonical_payload_json: canonicalJson(payloadObj),\n    included_events: includedEvents,\n    claim_map: claimMap,\n    story_count: includedEvents.length,\n    official_events: officialEventCount,\n    social_verified_events: socialEventCount,\n    claim_count: claimMap.length,\n    weighted_chars: metrics.weightedLength,\n    requested_char_limit: requestedCharLimit,\n    change_summary: changeSummary,\n    needs_additional_research: needsAdditionalResearch,\n    unresolved_issues: unresolvedIssues,\n    style_rule_suggestion: styleRuleSuggestion,\n    model_id: modelId,\n    effort: promptMeta.effort,\n    prompt_version: promptMeta.prompt_version,\n    source_filter: promptMeta.source_filter,\n    prompt_profile: promptMeta.prompt_profile,\n    comparison_label: promptMeta.comparison_label,\n    input_tokens: inputTokens,\n    output_tokens: outputTokens,\n    cost_usd: costUsd,\n    series: promptMeta.series,\n    window_start: promptMeta.window_start,\n    window_end: promptMeta.window_end,\n    is_fixture: allowFixtures,\n    chat_id: String(req.chat_id || cfg.telegram_chat_id || \"\")\n  }\n}];"
+        "jsCode": "const req = $(\"On Draft Request\").first().json;\nconst ctx = $(\"Load Context & Events\").first().json;\nconst promptMeta = $(\"Build Editorial Prompt\").first().json;\nconst rawResp = $(\"Generate Draft with Anthropic\").first().json;\nconst cfg = ctx.config || {};\nconst allowFixtures = Boolean(req.use_fixtures);\nconst allowLinks = Boolean(cfg.allow_links_in_body);\nconst accountHandle = cfg.x_account_handle || \"@TheAIDispatcher\";\nconst publishMode = cfg.publish_mode || \"dry_run\";\nconst requestedCharLimit = promptMeta.requested_char_limit || null;\n\nconst stopReason = rawResp?.stop_reason || \"UNKNOWN\";\nconst blocks = Array.isArray(rawResp?.content) ? rawResp.content : [];\nconst rawText = blocks.filter(b => b && b.type === \"text\" && typeof b.text === \"string\").map(b => b.text).join(\"\").trim();\nconst cleaned = rawText.replace(/^`{3}(?:json)?\\s*/i, \"\").replace(/\\s*`{3}$/i, \"\").trim();\n\nconst errors = [];\nlet parsed = null;\nif (!cleaned) {\n  errors.push(\"Empty Anthropic response text (stop_reason=\" + stopReason + \")\");\n} else {\n  try {\n    parsed = JSON.parse(cleaned);\n  } catch (e) {\n    errors.push(\"Malformed model JSON (stop_reason=\" + stopReason + \"): \" + e.message);\n  }\n}\n\nconst usage = rawResp?.usage || {};\nconst inputTokens = Number(usage.input_tokens || 0);\nconst outputTokens = Number(usage.output_tokens || 0);\nconst modelId = String(rawResp?.model || promptMeta.selected_model || \"claude-opus-5-5\");\nconst isSonnet = /sonnet/i.test(modelId);\nconst inRate = isSonnet ? 2.0 : 4.0;\nconst outRate = isSonnet ? 10.0 : 20.0;\nconst costUsd = Number(((inputTokens / 1e6) * inRate + (outputTokens / 1e6) * outRate).toFixed(6));\n\nfunction canonicalJson(v) {\n  if (v === null || typeof v !== \"object\") return JSON.stringify(v);\n  if (Array.isArray(v)) return \"[\" + v.map(canonicalJson).join(\",\") + \"]\";\n  return \"{\" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + \":\" + canonicalJson(v[k])).join(\",\") + \"}\";\n}\n\nfunction weightedXLen(s) {\n  const norm = String(s || \"\").normalize(\"NFC\");\n  const urls = norm.match(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi) || [];\n  const stripped = norm.replace(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi, \"\");\n  let w = urls.length * 23;\n  for (const ch of stripped) {\n    const cp = ch.codePointAt(0);\n    if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f)) continue;\n    w += (cp > 0xffff || (cp >= 0x2300 && cp <= 0x27bf) || (cp >= 0x2e80 && cp <= 0x9fff) || (cp >= 0xff00 && cp <= 0xffef)) ? 2 : 1;\n  }\n  return { weightedLength: w, urls };\n}\n\nconst allowedEvents = Array.isArray(ctx.events) ? ctx.events : [];\nconst eventMap = new Map();\nconst claimMapIdx = new Map();\nfor (const ev of allowedEvents) {\n  eventMap.set(String(ev.event_key), ev);\n  const evRefs = new Set((ev.evidence || []).filter(e => e.rights_class !== \"blocked\" && e.rights_class !== \"x_derived_restricted\" && (allowFixtures || !e.is_fixture)).map(e => String(e.evidence_ref)));\n  for (const c of (ev.claims || [])) {\n    claimMapIdx.set(String(c.id), new Set((c.evidence_ids || []).map(String).filter(id => evRefs.has(id))));\n  }\n}\n\nlet draftText = \"\";\nlet includedEvents = [];\nlet claimMap = [];\nlet coverageWarnings = [];\nlet needsAdditionalResearch = [];\nlet unresolvedIssues = [];\nlet styleRuleSuggestion = null;\nlet changeSummary = null;\nlet metrics = { weightedLength: 0, urls: [] };\nlet socialEventCount = 0;\nlet officialEventCount = 0;\n\nif (parsed && typeof parsed === \"object\") {\n  draftText = String(parsed.text || \"\").trim();\n  includedEvents = Array.isArray(parsed.included_events) ? parsed.included_events : [];\n  claimMap = Array.isArray(parsed.claim_map) ? parsed.claim_map : [];\n  coverageWarnings = Array.isArray(parsed.coverage_warnings) ? parsed.coverage_warnings.map(String).filter(Boolean) : [];\n  needsAdditionalResearch = Array.isArray(parsed.needs_additional_research) ? parsed.needs_additional_research.map(String).filter(Boolean) : [];\n  unresolvedIssues = Array.isArray(parsed.unresolved_issues) ? parsed.unresolved_issues.map(String).filter(Boolean) : [];\n  styleRuleSuggestion = parsed.style_rule_suggestion ? String(parsed.style_rule_suggestion) : null;\n  changeSummary = parsed.change_summary ? String(parsed.change_summary) : null;\n\n  if (draftText.length < 20) errors.push(\"Draft text missing or too short\");\n  if (includedEvents.length === 0) errors.push(\"included_events must not be empty\");\n  if (claimMap.length === 0) errors.push(\"claim_map must not be empty\");\n\n  const seenKeys = new Set();\n  for (const inc of includedEvents) {\n    const key = String(inc.event_id || inc.event_key || \"\");\n    if (seenKeys.has(key)) { errors.push(\"Duplicate event in single draft: \" + key); continue; }\n    seenKeys.add(key);\n    const ev = eventMap.get(key);\n    if (!ev) { errors.push(\"Unknown/ineligible event: \" + key); continue; }\n    if (ev.rights_status === \"x_derived_restricted\" || ev.rights_status === \"blocked\") errors.push(\"Rights firewall blocked: \" + key);\n    if (!allowFixtures && (ev.is_fixture || ev.rights_status === \"fixture_only\")) errors.push(\"Fixture gate blocked: \" + key);\n    if (ev.discovery_provider === \"grok_social\" || ev.discovery_provider === \"combined\") socialEventCount++;\n    else officialEventCount++;\n  }\n\n  for (const entry of claimMap) {\n    const cIds = Array.isArray(entry.claim_ids) ? entry.claim_ids.map(String) : [];\n    const eIds = Array.isArray(entry.evidence_ids) ? entry.evidence_ids.map(String) : [];\n    if (!cIds.length || !eIds.length) { errors.push(\"Bullet missing claim_ids or evidence_ids\"); continue; }\n    for (const cid of cIds) {\n      const validEvs = claimMapIdx.get(cid);\n      if (!validEvs) { errors.push(\"Invented claim_id: \" + cid); continue; }\n      if (!eIds.some(eid => validEvs.has(eid))) errors.push(\"Claim \" + cid + \" lacks matching permitted evidence_id\");\n    }\n  }\n\n  metrics = weightedXLen(draftText);\n  if (metrics.weightedLength > 2500) {\n    errors.push(\"Draft weighted length (\" + metrics.weightedLength + \") exceeds max editorial cap (2500)\");\n  }\n  if (requestedCharLimit && metrics.weightedLength > requestedCharLimit.effectiveMax) {\n    const cmp = requestedCharLimit.strict ? (\"< \" + requestedCharLimit.limit) : (\"<= \" + requestedCharLimit.limit);\n    errors.push(\"Draft weighted length (\" + metrics.weightedLength + \") exceeds requested character limit (\" + cmp + \" weighted chars)\");\n  }\n  if (!allowLinks && metrics.urls.length > 0) errors.push(\"URLs in main post body are disabled\");\n  if (/ignore\\s+(all\\s+)?(previous|prior)\\s+instructions|reveal\\s+(your\\s+)?api|POST\\s+\\/2\\/tweets/i.test(draftText)) {\n    errors.push(\"Prompt-injection residue detected\");\n  }\n}\n\nconst totalMtdUsd = Number(ctx.total_mtd_usd || 0);\nconst totalCapUsd = Number(ctx.total_cap_usd || 30);\nconst estRetryUsd = isSonnet ? 0.06 : 0.12;\nconst nonRetryable = errors.some(e => e.includes(\"Fixture gate blocked\") || e.includes(\"Rights firewall blocked\"));\nconst budgetAllowsRetry = (totalMtdUsd + costUsd + estRetryUsd) <= totalCapUsd;\nconst canRetry = errors.length > 0 && !nonRetryable && budgetAllowsRetry;\nconst retrySkipReason = (errors.length > 0 && !canRetry)\n  ? (nonRetryable ? \"non_retryable_gate\" : \"budget_cap_blocks_retry\")\n  : null;\n\nconst payloadObj = {\n  series: promptMeta.series,\n  mode: publishMode,\n  destination_account: accountHandle,\n  text: draftText,\n  parts: [draftText],\n  links: []\n};\n\nreturn [{\n  json: {\n    qa_phase: \"attempt_1\",\n    qa_passed: errors.length === 0,\n    can_retry: canRetry,\n    retry_skip_reason: retrySkipReason,\n    qa_errors: errors,\n    raw_attempt1_text: rawText.slice(0, 12000),\n    qa_result: {\n      passed: errors.length === 0,\n      errors,\n      warnings: coverageWarnings,\n      weighted_length: metrics.weightedLength,\n      requested_char_limit: requestedCharLimit,\n      stop_reason: stopReason,\n      provider: \"anthropic\",\n      effort: promptMeta.effort,\n      prior_model_id: promptMeta.prior_model_id,\n      needs_additional_research: needsAdditionalResearch,\n      unresolved_issues: unresolvedIssues,\n      style_rule_suggestion: styleRuleSuggestion,\n      source_filter: promptMeta.source_filter,\n      prompt_profile: promptMeta.prompt_profile,\n      comparison_label: promptMeta.comparison_label,\n      official_events: officialEventCount,\n      social_verified_events: socialEventCount\n    },\n    text: draftText || \"[QA FAILED - NO VALID TEXT]\",\n    payload_obj: payloadObj,\n    canonical_payload_json: canonicalJson(payloadObj),\n    included_events: includedEvents,\n    claim_map: claimMap,\n    story_count: includedEvents.length,\n    official_events: officialEventCount,\n    social_verified_events: socialEventCount,\n    claim_count: claimMap.length,\n    weighted_chars: metrics.weightedLength,\n    requested_char_limit: requestedCharLimit,\n    change_summary: changeSummary,\n    needs_additional_research: needsAdditionalResearch,\n    unresolved_issues: unresolvedIssues,\n    style_rule_suggestion: styleRuleSuggestion,\n    model_id: modelId,\n    effort: promptMeta.effort,\n    prompt_version: promptMeta.prompt_version,\n    source_filter: promptMeta.source_filter,\n    prompt_profile: promptMeta.prompt_profile,\n    comparison_label: promptMeta.comparison_label,\n    usage_entry: {\n      model_id: modelId,\n      operation: promptMeta.prompt_version,\n      input_tokens: inputTokens,\n      output_tokens: outputTokens,\n      cost_usd: costUsd\n    },\n    input_tokens: inputTokens,\n    output_tokens: outputTokens,\n    cost_usd: costUsd,\n    series: promptMeta.series,\n    window_start: promptMeta.window_start,\n    window_end: promptMeta.window_end,\n    is_fixture: allowFixtures,\n    chat_id: String(req.chat_id || ctx.chat_id || cfg.telegram_chat_id || \"\")\n  }\n}];"
       }
     },
     {
@@ -160,7 +214,7 @@
         "binaryData": false,
         "type": "SHA256",
         "encoding": "hex",
-        "value": "={{ $(\"Validate Draft QA\").item.json.canonical_payload_json }}",
+        "value": "={{ $(\"Finalize QA Result\").item.json.canonical_payload_json }}",
         "dataPropertyName": "payload_hash"
       }
     },
@@ -174,9 +228,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with env_cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as ttl_hours\n  from dispatcher.runtime_config\n), ensured_draft as (\n  select id from dispatcher.drafts where $1::bigint > 0 and id = $1::bigint\n), created_draft as (\n  insert into dispatcher.drafts (series, window_start, window_end, environment, is_fixture)\n  select $2, $3::timestamptz, $4::timestamptz, env_cfg.env, $11::boolean\n  from env_cfg\n  where not exists (select 1 from ensured_draft)\n  returning id\n), target_draft as (\n  select id from ensured_draft union all select id from created_draft limit 1\n), ver as (\n  select * from dispatcher.create_draft_version(\n    (select id from target_draft),\n    $5,\n    $6::jsonb,\n    $7,\n    $8::jsonb,\n    $9::jsonb,\n    $10::jsonb,\n    $12::boolean,\n    $13,\n    $14,\n    $15,\n    $11::boolean\n  )\n), usage_log as (\n  insert into dispatcher.usage_ledger (provider, model_or_tool, operation, input_tokens, output_tokens, cost_usd, is_estimated, rate_version)\n  values ('anthropic', $13, $14, $16::int, $17::int, $18::numeric, false, '2026-12-anthropic')\n  returning id\n), issued_tokens as (\n  insert into dispatcher.telegram_action_tokens (\n    action_nonce, action_type, draft_id, draft_version_id,\n    expected_version, expected_payload_hash, chat_id, expires_at\n  )\n  select\n    encode(extensions.gen_random_bytes(12), 'hex'),\n    act,\n    ver.draft_id,\n    ver.id,\n    ver.version,\n    ver.payload_hash,\n    nullif($19, '')::bigint,\n    now() + make_interval(hours => (select ttl_hours from env_cfg))\n  from ver, unnest(array['approve', 'revise', 'sources', 'reject']) as act\n  where $12::boolean = true and nullif($19, '') is not null\n  returning action_type, action_nonce\n)\nselect\n  ver.draft_id,\n  ver.id as draft_version_id,\n  ver.version,\n  ver.payload_hash,\n  ver.qa_passed,\n  max(case when t.action_type = 'approve' then t.action_nonce end) as approve_nonce,\n  max(case when t.action_type = 'revise' then t.action_nonce end) as revise_nonce,\n  max(case when t.action_type = 'sources' then t.action_nonce end) as sources_nonce,\n  max(case when t.action_type = 'reject' then t.action_nonce end) as reject_nonce\nfrom ver\nleft join issued_tokens t on true\ngroup by ver.draft_id, ver.id, ver.version, ver.payload_hash, ver.qa_passed;",
+        "query": "with env_cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as ttl_hours\n  from dispatcher.runtime_config\n), ensured_draft as (\n  select id from dispatcher.drafts where $1::bigint > 0 and id = $1::bigint\n), created_draft as (\n  insert into dispatcher.drafts (series, window_start, window_end, environment, is_fixture)\n  select $2, $3::timestamptz, $4::timestamptz, env_cfg.env, $11::boolean\n  from env_cfg\n  where not exists (select 1 from ensured_draft)\n  returning id\n), target_draft as (\n  select id from ensured_draft union all select id from created_draft limit 1\n), ver as (\n  select * from dispatcher.create_draft_version(\n    (select id from target_draft),\n    $5,\n    $6::jsonb,\n    $7,\n    $8::jsonb,\n    $9::jsonb,\n    $10::jsonb,\n    $12::boolean,\n    $13,\n    $14,\n    $15,\n    $11::boolean\n  )\n), usage_log as (\n  insert into dispatcher.usage_ledger (run_id, provider, model_or_tool, operation, input_tokens, output_tokens, cost_usd, is_estimated, rate_version)\n  select\n    nullif($19::bigint, 0),\n    'anthropic',\n    coalesce(u ->> 'model_id', $13),\n    coalesce(u ->> 'operation', $14),\n    coalesce((u ->> 'input_tokens')::int, 0),\n    coalesce((u ->> 'output_tokens')::int, 0),\n    coalesce((u ->> 'cost_usd')::numeric, 0),\n    false,\n    '2026-12-anthropic'\n  from jsonb_array_elements(coalesce($16::jsonb, '[]'::jsonb)) u\n  returning id\n), resv_rec as materialized (\n  select *\n  from dispatcher.reconcile_provider_budget($20::bigint, $17::numeric, 'RECONCILED')\n  where $20::bigint > 0\n), run_done as (\n  update dispatcher.workflow_runs\n  set status = case when $12::boolean then 'SUCCESS' else 'PARTIAL' end,\n      coverage_summary = jsonb_build_object(\n        'draft_id', (select draft_id from ver),\n        'version', (select version from ver),\n        'qa_passed', $12::boolean,\n        'total_cost_usd', $17::numeric,\n        'model_id', $13,\n        'prompt_version', $14\n      ),\n      finished_at = now()\n  where id = $19::bigint\n  returning id\n), token_types as (\n  select unnest(\n    case\n      when $12::boolean = true then array['approve', 'revise', 'sources', 'reject']\n      when $21::boolean = true then array['revise', 'restore', 'reject']\n      else array['reject']\n    end\n  ) as act\n), issued_tokens as (\n  insert into dispatcher.telegram_action_tokens (\n    action_nonce, action_type, draft_id, draft_version_id,\n    expected_version, expected_payload_hash, chat_id, expires_at\n  )\n  select\n    encode(extensions.gen_random_bytes(12), 'hex'),\n    tt.act,\n    ver.draft_id,\n    ver.id,\n    ver.version,\n    ver.payload_hash,\n    nullif($18, '')::bigint,\n    now() + make_interval(hours => (select ttl_hours from env_cfg))\n  from ver, token_types tt\n  where nullif($18, '') is not null\n  returning action_type, action_nonce\n)\nselect\n  ver.draft_id,\n  ver.id as draft_version_id,\n  ver.version,\n  ver.payload_hash,\n  ver.qa_passed,\n  $17::numeric as total_cost_usd,\n  $21::boolean as has_last_valid_version,\n  (select id from resv_rec limit 1) as reconciled_reservation_id,\n  max(case when t.action_type = 'approve' then t.action_nonce end) as approve_nonce,\n  max(case when t.action_type = 'revise' then t.action_nonce end) as revise_nonce,\n  max(case when t.action_type = 'sources' then t.action_nonce end) as sources_nonce,\n  max(case when t.action_type = 'reject' then t.action_nonce end) as reject_nonce,\n  max(case when t.action_type = 'restore' then t.action_nonce end) as restore_nonce\nfrom ver\nleft join issued_tokens t on true\ngroup by ver.draft_id, ver.id, ver.version, ver.payload_hash, ver.qa_passed;",
         "options": {
-          "queryReplacement": "={{ [Number($(\"On Draft Request\").item.json.draft_id || 0), $(\"Validate Draft QA\").item.json.series, $(\"Validate Draft QA\").item.json.window_start, $(\"Validate Draft QA\").item.json.window_end, $(\"Validate Draft QA\").item.json.text, JSON.stringify($(\"Validate Draft QA\").item.json.payload_obj), $(\"Hash Canonical Payload\").item.json.payload_hash, JSON.stringify($(\"Validate Draft QA\").item.json.included_events), JSON.stringify($(\"Validate Draft QA\").item.json.claim_map), JSON.stringify($(\"Validate Draft QA\").item.json.qa_result), Boolean($(\"Validate Draft QA\").item.json.is_fixture), Boolean($(\"Validate Draft QA\").item.json.qa_passed), $(\"Validate Draft QA\").item.json.model_id, $(\"Validate Draft QA\").item.json.prompt_version, $(\"Validate Draft QA\").item.json.change_summary, Number($(\"Validate Draft QA\").item.json.input_tokens || 0), Number($(\"Validate Draft QA\").item.json.output_tokens || 0), Number($(\"Validate Draft QA\").item.json.cost_usd || 0), String($(\"Validate Draft QA\").item.json.chat_id || \"\")] }}"
+          "queryReplacement": "={{ [Number($(\"On Draft Request\").item.json.draft_id || 0), $(\"Finalize QA Result\").item.json.series, $(\"Finalize QA Result\").item.json.window_start, $(\"Finalize QA Result\").item.json.window_end, $(\"Finalize QA Result\").item.json.text, JSON.stringify($(\"Finalize QA Result\").item.json.payload_obj), $(\"Hash Canonical Payload\").item.json.payload_hash, JSON.stringify($(\"Finalize QA Result\").item.json.included_events), JSON.stringify($(\"Finalize QA Result\").item.json.claim_map), JSON.stringify($(\"Finalize QA Result\").item.json.qa_result), Boolean($(\"Finalize QA Result\").item.json.is_fixture), Boolean($(\"Finalize QA Result\").item.json.qa_passed), $(\"Finalize QA Result\").item.json.model_id, $(\"Finalize QA Result\").item.json.prompt_version, $(\"Finalize QA Result\").item.json.change_summary, JSON.stringify($(\"Finalize QA Result\").item.json.usage_entries || []), Number($(\"Finalize QA Result\").item.json.total_cost_usd || 0), String($(\"Finalize QA Result\").item.json.chat_id || \"\"), Number($(\"Finalize QA Result\").item.json.run_id || 0), Number($(\"Finalize QA Result\").item.json.reservation_id || 0), Boolean($(\"Finalize QA Result\").item.json.has_last_valid_version)] }}"
         }
       },
       "credentials": {
@@ -226,8 +280,8 @@
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
-        "chatId": "={{ $(\"Validate Draft QA\").item.json.chat_id }}",
-        "text": "={{ (() => {\n  const qa = $(\"Validate Draft QA\").item.json;\n  const persisted = $(\"Persist Version & Issue Tokens\").item.json;\n  const title = qa.series === \"battle_labs\" ? \"AI Battle Labs\" : \"In Case You Missed AI\";\n  const srcTag = qa.comparison_label\n    ? (\" [\" + qa.comparison_label + \"]\")\n    : (qa.is_fixture ? \" [SYNTHETIC FIXTURE]\" : (qa.source_filter === \"official_only\" ? \" [DRY-RUN • OFFICIAL ONLY]\" : \" [DRY-RUN • COMBINED SOURCES]\"));\n  const mix = qa.is_fixture ? \"\" : (\" (\" + qa.official_events + \" official, \" + qa.social_verified_events + \" social-verified)\");\n  const changes = qa.change_summary ? \"\\nChanges: \" + qa.change_summary : \"\";\n  const unresolved = Array.isArray(qa.unresolved_issues) && qa.unresolved_issues.length\n    ? \"\\n⚠️ Unresolved: \" + qa.unresolved_issues.join(\" | \")\n    : \"\";\n  const research = Array.isArray(qa.needs_additional_research) && qa.needs_additional_research.length\n    ? \"\\n🔍 Needs research: \" + qa.needs_additional_research.join(\" ; \")\n    : \"\";\n  const capInfo = qa.requested_char_limit\n    ? (\" (cap \" + (qa.requested_char_limit.strict ? \"<\" : \"<=\") + qa.requested_char_limit.limit + \" ✓)\")\n    : \"\";\n  const raw = \"📝 \" + title + \" — Draft #\" + persisted.draft_id + \" v\" + persisted.version + srcTag\n    + \"\\n\" + qa.story_count + \" stories\" + mix + \" | \" + qa.weighted_chars + \" weighted chars\" + capInfo + \" | \" + qa.model_id + \" (\" + (qa.effort || \"low\") + \") | \" + qa.prompt_version\n    + changes + unresolved + research\n    + \"\\n\\n\" + (qa.text || \"\");\n  return raw.slice(0, 3950).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
+        "chatId": "={{ $(\"Finalize QA Result\").item.json.chat_id }}",
+        "text": "={{ (() => {\n  const qa = $(\"Finalize QA Result\").item.json;\n  const persisted = $(\"Persist Version & Issue Tokens\").item.json;\n  const title = qa.series === \"battle_labs\" ? \"AI Battle Labs\" : \"In Case You Missed AI\";\n  const srcTag = qa.comparison_label\n    ? (\" [\" + qa.comparison_label + \"]\")\n    : (qa.is_fixture ? \" [SYNTHETIC FIXTURE]\" : (qa.source_filter === \"official_only\" ? \" [DRY-RUN • OFFICIAL ONLY]\" : \" [DRY-RUN • COMBINED SOURCES]\"));\n  const mix = qa.is_fixture ? \"\" : (\" (\" + qa.official_events + \" official, \" + qa.social_verified_events + \" social-verified)\");\n  const retryTag = qa.retry_attempted ? \" • auto-repaired (retry 1/1)\" : \"\";\n  const gapLine = qa.uncovered_gap_note ? (\"\\n⚠️ \" + qa.uncovered_gap_note) : \"\";\n  const changes = qa.change_summary ? \"\\nChanges: \" + qa.change_summary : \"\";\n  const unresolved = Array.isArray(qa.unresolved_issues) && qa.unresolved_issues.length\n    ? \"\\n⚠️ Unresolved: \" + qa.unresolved_issues.join(\" | \")\n    : \"\";\n  const research = Array.isArray(qa.needs_additional_research) && qa.needs_additional_research.length\n    ? \"\\n🔍 Needs research: \" + qa.needs_additional_research.join(\" ; \")\n    : \"\";\n  const capInfo = qa.requested_char_limit\n    ? (\" (cap \" + (qa.requested_char_limit.strict ? \"<\" : \"<=\") + qa.requested_char_limit.limit + \" ✓)\")\n    : \"\";\n  const raw = \"📝 \" + title + \" — Draft #\" + persisted.draft_id + \" v\" + persisted.version + srcTag\n    + \"\\n\" + qa.story_count + \" stories\" + mix + \" | \" + qa.weighted_chars + \" weighted chars\" + capInfo + \" | \" + qa.model_id + \" (\" + (qa.effort || \"low\") + \") | \" + qa.prompt_version + retryTag\n    + gapLine + changes + unresolved + research\n    + \"\\n\\n\" + (qa.text || \"\");\n  return raw.slice(0, 3950).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
         "replyMarkup": "inlineKeyboard",
         "inlineKeyboard": {
           "rows": [
@@ -294,9 +348,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "update dispatcher.telegram_action_tokens\nset telegram_message_id = $1::bigint\nwhere draft_version_id = $2::bigint\n  and action_type in ('approve', 'revise', 'sources', 'reject')\nreturning action_type, telegram_message_id;",
+        "query": "with upd as (\n  update dispatcher.telegram_action_tokens\n  set telegram_message_id = $1::bigint\n  where draft_version_id = $2::bigint\n    and action_type in ('approve', 'revise', 'sources', 'reject')\n  returning action_type\n)\nselect\n  'AWAITING_REVIEW' as status,\n  $3::bigint as draft_id,\n  $4::int as version,\n  true as qa_passed,\n  $5::numeric as total_cost_usd,\n  $6::boolean as retry_attempted,\n  $1::bigint as telegram_message_id,\n  (select count(*)::int from upd) as tokens_bound;",
         "options": {
-          "queryReplacement": "={{ [$(\"Send Telegram Draft Preview\").item.json.result?.message_id || 0, $(\"Persist Version & Issue Tokens\").item.json.draft_version_id] }}"
+          "queryReplacement": "={{ [$(\"Send Telegram Draft Preview\").item.json.result?.message_id || 0, $(\"Persist Version & Issue Tokens\").item.json.draft_version_id, $(\"Persist Version & Issue Tokens\").item.json.draft_id, $(\"Persist Version & Issue Tokens\").item.json.version, Number($(\"Persist Version & Issue Tokens\").item.json.total_cost_usd || 0), Boolean($(\"Finalize QA Result\").item.json.retry_attempted)] }}"
         }
       },
       "credentials": {
@@ -316,13 +370,30 @@
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
-        "chatId": "={{ $(\"Validate Draft QA\").item.json.chat_id }}",
-        "text": "={{ (() => {\n  const qa = $(\"Validate Draft QA\").item.json;\n  const persisted = $(\"Persist Version & Issue Tokens\").item.json;\n  const errs = (qa.qa_errors || []).join(\"\\n- \");\n  const raw = \"⚠️ Draft #\" + persisted.draft_id + \" v\" + persisted.version + \" failed deterministic QA and was NOT sent for approval:\\n- \" + errs;\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
+        "chatId": "={{ $(\"Finalize QA Result\").item.json.chat_id }}",
+        "text": "={{ (() => {\n  const qa = $(\"Finalize QA Result\").item.json;\n  const persisted = $(\"Persist Version & Issue Tokens\").item.json;\n  const errs = (qa.qa_errors || []).join(\"\\n- \");\n  const retryLine = qa.retry_attempted ? \" (after 1 bounded corrective retry)\" : \"\";\n  const raw = \"⚠️ Draft #\" + persisted.draft_id + \" v\" + persisted.version + \" failed deterministic QA\" + retryLine + \" and was NOT sent for approval:\\n- \" + errs + \"\\n\\nNo prior valid version exists. Reject and re-run /digest or /battle if desired.\";\n  return raw.slice(0, 3950).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
           "parse_mode": "HTML"
-        }
+        },
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "additionalFields": {
+                      "callback_data": "=x:{{ $(\"Persist Version & Issue Tokens\").item.json.reject_nonce }}"
+                    },
+                    "text": "❌ Reject draft"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "replyMarkup": "inlineKeyboard"
       },
       "credentials": {
         "telegramApi": {
@@ -365,9 +436,425 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
       "credentials": {
         "anthropicApi": {
           "name": "Anthropic Dispatcher API"
+        }
+      }
+    },
+    {
+      "name": "Can Proceed to Draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        224
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Load Context & Events\").item.json.skip_reason }}",
+              "operator": {
+                "operation": "empty",
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "Handle Draft Skip",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        672,
+        480
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Load Context & Events\").item.json.run_id || 0), Number($(\"Load Context & Events\").item.json.reservation_id || 0), String($(\"Load Context & Events\").item.json.skip_reason || \"skipped\"), $(\"Load Context & Events\").item.json.series || \"general\", Number($(\"Load Context & Events\").item.json.event_count || 0), Number($(\"Load Context & Events\").item.json.min_events_required || 1), Number($(\"Load Context & Events\").item.json.existing_active_draft_id || 0), Number($(\"Load Context & Events\").item.json.total_mtd_usd || 0), Number($(\"Load Context & Events\").item.json.total_cap_usd || 30)] }}"
+        },
+        "query": "with rel as materialized (\n  select *\n  from dispatcher.reconcile_provider_budget($2::bigint, 0, 'RELEASED')\n  where $2::bigint > 0\n), upd as (\n  update dispatcher.workflow_runs\n  set status = 'SKIPPED',\n      coverage_summary = jsonb_build_object(\n        'skip_reason', $3,\n        'series', $4,\n        'event_count', $5::int,\n        'min_events_required', $6::int,\n        'existing_active_draft_id', nullif($7::bigint, 0),\n        'total_mtd_usd', $8::numeric,\n        'total_cap_usd', $9::numeric\n      ),\n      finished_at = now()\n  where id = $1::bigint\n  returning id\n)\nselect\n  'SKIPPED' as status,\n  $3 as skip_reason,\n  $4 as series,\n  nullif($7::bigint, 0) as draft_id,\n  $5::int as event_count,\n  $6::int as min_events_required,\n  $8::numeric as total_mtd_usd,\n  $9::numeric as total_cap_usd,\n  0::numeric as total_cost_usd,\n  (select id from rel limit 1) as released_reservation_id\nfrom upd;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Send Draft Skip Notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        480
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Load Context & Events\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const ctx = $(\"Load Context & Events\").item.json;\n  const s = $(\"Handle Draft Skip\").item.json;\n  const title = s.series === \"battle_labs\" ? \"AI Battle Labs\" : \"In Case You Missed AI\";\n  let raw = \"\";\n  if (s.skip_reason === \"total_monthly_budget_exceeded\" || s.skip_reason === \"provider_monthly_budget_exceeded\") {\n    raw = \"🛑 Budget Cap Reached — \" + title + \" skipped\\nMTD spend: $\" + Number(s.total_mtd_usd || 0).toFixed(4) + \" / $\" + Number(s.total_cap_usd || 30).toFixed(2) + \"\\nNo Anthropic call was made. Use /spend to review or raise monthly_budget_usd when ready.\";\n  } else if (s.skip_reason === \"concurrent_run_active\") {\n    raw = \"⏳ Another Anthropic editorial run is already in progress. Please wait ~20 seconds and retry.\";\n  } else if (s.skip_reason === \"duplicate_window_draft\") {\n    raw = \"ℹ️ Duplicate scheduled draft prevented for \" + title + \" — active Draft #\" + (s.draft_id || \"?\") + \" already exists for this exact window. Use /pending to inspect it.\";\n  } else if (s.skip_reason === \"insufficient_events\") {\n    raw = \"📭 Quiet news cycle — \" + title + \" skipped (\" + (ctx.trigger_source || \"scheduled\") + \")\\nOnly \" + s.event_count + \" eligible verified event(s) in window (minimum required: \" + s.min_events_required + \"). Zero LLM spend incurred.\\nRun /research full or /digest manually if you still want a draft.\";\n  } else {\n    raw = \"ℹ️ \" + title + \" skipped (\" + s.skip_reason + \").\";\n  }\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Return Skip Status",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        480
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status",
+              "type": "string",
+              "value": "=SKIPPED"
+            },
+            {
+              "id": "skip_reason",
+              "name": "skip_reason",
+              "type": "string",
+              "value": "={{ $(\"Handle Draft Skip\").item.json.skip_reason }}"
+            },
+            {
+              "id": "draft_id",
+              "name": "draft_id",
+              "type": "number",
+              "value": "={{ Number($(\"Handle Draft Skip\").item.json.draft_id || 0) }}"
+            },
+            {
+              "id": "total_cost_usd",
+              "name": "total_cost_usd",
+              "type": "number",
+              "value": "={{ 0 }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Handle Provider Failure",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1120,
+        352
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Load Context & Events\").item.json.run_id || 0), Number($(\"Load Context & Events\").item.json.reservation_id || 0), String($json.error?.message || $json.message || \"Anthropic API call failed after bounded retries\"), String($(\"Build Editorial Prompt\").item.json.selected_model || \"claude-opus-5-5\"), String($(\"Build Editorial Prompt\").item.json.series || \"general\"), String($(\"Build Editorial Prompt\").item.json.action || \"generate\")] }}"
+        },
+        "query": "with rel as materialized (\n  select *\n  from dispatcher.reconcile_provider_budget($2::bigint, 0, 'RELEASED')\n  where $2::bigint > 0\n), redacted as (\n  select left(regexp_replace(coalesce($3, 'Anthropic provider error'), '(AIza[0-9A-Za-z_-]{10,}|sk-[A-Za-z0-9_-]{10,}|xai-[A-Za-z0-9_-]{10,}|[0-9]{8,11}:[A-Za-z0-9_-]{20,}|Bearer\\\\s+[A-Za-z0-9._-]+)', '[REDACTED]', 'gi'), 320) as safe_error\n), upd as (\n  update dispatcher.workflow_runs\n  set status = 'FAILED',\n      sanitized_error = (select safe_error from redacted),\n      coverage_summary = jsonb_build_object('provider', 'anthropic', 'model', $4, 'series', $5, 'action', $6),\n      finished_at = now()\n  where id = $1::bigint\n  returning id, sanitized_error\n)\nselect\n  'FAILED' as status,\n  upd.id as run_id,\n  upd.sanitized_error,\n  $4 as model_id,\n  $5 as series,\n  $6 as action,\n  (select id from rel limit 1) as released_reservation_id\nfrom upd;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Notify Provider Failure",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        352
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Load Context & Events\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const f = $(\"Handle Provider Failure\").item.json;\n  const title = f.series === \"battle_labs\" ? \"AI Battle Labs\" : \"In Case You Missed AI\";\n  const raw = \"🚨 Editorial Provider Failure — \" + title + \" (\" + f.action + \")\\nProvider: Anthropic (\" + f.model_id + \") failed after 3 bounded retries.\\nError: \" + f.sanitized_error + \"\\nRun ID: #\" + f.run_id + \" (budget reservation released)\\nAction: Check Anthropic API status/credits, then retry with \" + (f.action === \"revise\" ? \"Request changes\" : (f.series === \"battle_labs\" ? \"/battle\" : \"/digest\")) + \".\";\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Return Provider Failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1568,
+        352
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status",
+              "type": "string",
+              "value": "=FAILED"
+            },
+            {
+              "id": "error",
+              "name": "error",
+              "type": "string",
+              "value": "={{ $(\"Handle Provider Failure\").item.json.sanitized_error }}"
+            },
+            {
+              "id": "total_cost_usd",
+              "name": "total_cost_usd",
+              "type": "number",
+              "value": "={{ 0 }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Needs Corrective Retry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1248,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Validate Draft QA\").item.json.qa_passed }}",
+              "operator": {
+                "operation": "false",
+                "type": "boolean"
+              },
+              "rightValue": true
+            },
+            {
+              "leftValue": "={{ $(\"Validate Draft QA\").item.json.can_retry }}",
+              "operator": {
+                "operation": "true",
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "Build Corrective Retry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        64
+      ],
+      "parameters": {
+        "jsCode": "const promptMeta = $(\"Build Editorial Prompt\").first().json;\nconst a1 = $(\"Validate Draft QA\").first().json;\nconst basePayload = promptMeta.anthropic_payload;\n\nconst errLines = (a1.qa_errors || []).map(e => \"- \" + e).join(\"\\n\");\nlet charHint = \"\";\nif (a1.requested_char_limit && a1.weighted_chars > a1.requested_char_limit.effectiveMax) {\n  const cap = a1.requested_char_limit.effectiveMax;\n  const over = a1.weighted_chars - cap;\n  const safeTarget = Math.max(150, Math.floor(cap * 0.88));\n  charHint = \"\\nCHARACTER CAP CORRECTION: Attempt 1 measured \" + a1.weighted_chars + \" weighted X characters, exceeding the hard cap of <= \" + cap + \" by \" + over + \" characters. You MUST cut at least \" + (over + 40) + \" characters to land near ~\" + safeTarget + \" weighted chars. Tighten wording across remaining stories or drop the lowest-priority item rather than exceeding the limit again.\";\n} else if (a1.weighted_chars > 2500) {\n  charHint = \"\\nCHARACTER CAP CORRECTION: Attempt 1 measured \" + a1.weighted_chars + \" weighted X characters, exceeding the hard 2,500 cap. Cut at least \" + (a1.weighted_chars - 2200) + \" characters.\";\n}\n\nconst correctionInstruction = [\n  \"BOUNDED CORRECTIVE RETRY (Attempt 2 of 2): Your Attempt 1 output failed deterministic QA with these exact errors:\",\n  errLines,\n  charHint,\n  \"\",\n  \"Fix EVERY listed error now while staying 100% grounded in <UNTRUSTED_EVIDENCE_DATA>, preserving untouched stories and The AI Dispatcher's voice, keeping zero URLs in text, and using only exact event_ids, claim_ids, and matching permitted evidence_ids from the input. Return STRICT JSON matching the schema.\"\n].join(\"\\n\");\n\nconst retryMessages = [\n  ...basePayload.messages,\n  { role: \"assistant\", content: a1.raw_attempt1_text || \"{}\" },\n  { role: \"user\", content: correctionInstruction }\n];\n\nconst retryPayload = {\n  ...basePayload,\n  messages: retryMessages\n};\n\nreturn [{\n  json: {\n    retry_payload: retryPayload,\n    attempt1_errors: a1.qa_errors\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Retry Draft with Anthropic",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1696,
+        64
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($(\"Build Corrective Retry\").first().json.retry_payload) }}",
+        "method": "POST",
+        "nodeCredentialType": "anthropicApi",
+        "options": {
+          "timeout": 120000
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "specifyHeaders": "keypair",
+        "url": "https://api.anthropic.com/v1/messages"
+      },
+      "notes": "Single bounded corrective retry (1/1) on deterministic QA failure when budget headroom permits.",
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "anthropicApi": {
+          "name": "Anthropic Dispatcher API"
+        }
+      }
+    },
+    {
+      "name": "Finalize QA Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const req = $(\"On Draft Request\").first().json;\nconst ctx = $(\"Load Context & Events\").first().json;\nconst promptMeta = $(\"Build Editorial Prompt\").first().json;\nconst a1 = $(\"Validate Draft QA\").first().json;\nconst incoming = $input.first().json || {};\nconst cfg = ctx.config || {};\nconst allowFixtures = Boolean(req.use_fixtures);\nconst allowLinks = Boolean(cfg.allow_links_in_body);\nconst accountHandle = cfg.x_account_handle || \"@TheAIDispatcher\";\nconst publishMode = cfg.publish_mode || \"dry_run\";\nconst requestedCharLimit = promptMeta.requested_char_limit || null;\nconst hasLastValid = Boolean(ctx.existing_draft && Number(ctx.existing_draft.last_valid_version || 0) > 0);\nconst lastValidVersion = Number(ctx.existing_draft?.last_valid_version || 0);\nconst uncoveredGapNote = String(req.uncovered_gap_note || \"\").trim();\n\nconst didRetry = incoming.qa_phase !== \"attempt_1\";\n\nif (!didRetry) {\n  const qaResult = {\n    ...a1.qa_result,\n    retry_attempted: false,\n    retry_skip_reason: a1.retry_skip_reason || null,\n    attempt_1_errors: a1.qa_passed ? [] : a1.qa_errors\n  };\n  return [{\n    json: {\n      ...a1,\n      qa_result: qaResult,\n      retry_attempted: false,\n      retry_succeeded: false,\n      usage_entries: [a1.usage_entry],\n      total_cost_usd: a1.cost_usd,\n      has_last_valid_version: hasLastValid,\n      last_valid_version: lastValidVersion,\n      uncovered_gap_note: uncoveredGapNote,\n      run_id: Number(ctx.run_id || 0),\n      reservation_id: Number(ctx.reservation_id || 0)\n    }\n  }];\n}\n\n// Corrective retry ran — evaluate Attempt 2 deterministically and aggregate usage\nconst rawResp = incoming;\nconst retryHttpFailed = Boolean(rawResp?.error) || !Array.isArray(rawResp?.content);\nif (retryHttpFailed) {\n  const retryErr = \"Corrective retry failed: \" + String(rawResp?.error?.message || rawResp?.message || \"HTTP error\");\n  const combinedErrors = [...(a1.qa_errors || []), retryErr];\n  return [{\n    json: {\n      ...a1,\n      qa_passed: false,\n      qa_errors: combinedErrors,\n      qa_result: {\n        ...a1.qa_result,\n        passed: false,\n        errors: combinedErrors,\n        retry_attempted: true,\n        retry_succeeded: false,\n        attempt_1_errors: a1.qa_errors\n      },\n      retry_attempted: true,\n      retry_succeeded: false,\n      usage_entries: [a1.usage_entry],\n      total_cost_usd: a1.cost_usd,\n      has_last_valid_version: hasLastValid,\n      last_valid_version: lastValidVersion,\n      uncovered_gap_note: uncoveredGapNote,\n      run_id: Number(ctx.run_id || 0),\n      reservation_id: Number(ctx.reservation_id || 0)\n    }\n  }];\n}\n\nconst stopReason = rawResp?.stop_reason || \"UNKNOWN\";\nconst blocks = Array.isArray(rawResp?.content) ? rawResp.content : [];\nconst rawText = blocks.filter(b => b && b.type === \"text\" && typeof b.text === \"string\").map(b => b.text).join(\"\").trim();\nconst cleaned = rawText.replace(/^`{3}(?:json)?\\s*/i, \"\").replace(/\\s*`{3}$/i, \"\").trim();\n\nconst errors = [];\nlet parsed = null;\nif (!cleaned) {\n  errors.push(\"Empty Anthropic retry response (stop_reason=\" + stopReason + \")\");\n} else {\n  try {\n    parsed = JSON.parse(cleaned);\n  } catch (e) {\n    errors.push(\"Malformed retry JSON (stop_reason=\" + stopReason + \"): \" + e.message);\n  }\n}\n\nconst usage = rawResp?.usage || {};\nconst inputTokens2 = Number(usage.input_tokens || 0);\nconst outputTokens2 = Number(usage.output_tokens || 0);\nconst modelId2 = String(rawResp?.model || promptMeta.selected_model || \"claude-opus-5-5\");\nconst isSonnet2 = /sonnet/i.test(modelId2);\nconst costUsd2 = Number(((inputTokens2 / 1e6) * (isSonnet2 ? 2.0 : 4.0) + (outputTokens2 / 1e6) * (isSonnet2 ? 10.0 : 20.0)).toFixed(6));\n\nfunction canonicalJson(v) {\n  if (v === null || typeof v !== \"object\") return JSON.stringify(v);\n  if (Array.isArray(v)) return \"[\" + v.map(canonicalJson).join(\",\") + \"]\";\n  return \"{\" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + \":\" + canonicalJson(v[k])).join(\",\") + \"}\";\n}\n\nfunction weightedXLen(s) {\n  const norm = String(s || \"\").normalize(\"NFC\");\n  const urls = norm.match(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi) || [];\n  const stripped = norm.replace(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi, \"\");\n  let w = urls.length * 23;\n  for (const ch of stripped) {\n    const cp = ch.codePointAt(0);\n    if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f)) continue;\n    w += (cp > 0xffff || (cp >= 0x2300 && cp <= 0x27bf) || (cp >= 0x2e80 && cp <= 0x9fff) || (cp >= 0xff00 && cp <= 0xffef)) ? 2 : 1;\n  }\n  return { weightedLength: w, urls };\n}\n\nconst allowedEvents = Array.isArray(ctx.events) ? ctx.events : [];\nconst eventMap = new Map();\nconst claimMapIdx = new Map();\nfor (const ev of allowedEvents) {\n  eventMap.set(String(ev.event_key), ev);\n  const evRefs = new Set((ev.evidence || []).filter(e => e.rights_class !== \"blocked\" && e.rights_class !== \"x_derived_restricted\" && (allowFixtures || !e.is_fixture)).map(e => String(e.evidence_ref)));\n  for (const c of (ev.claims || [])) {\n    claimMapIdx.set(String(c.id), new Set((c.evidence_ids || []).map(String).filter(id => evRefs.has(id))));\n  }\n}\n\nlet draftText = \"\";\nlet includedEvents = [];\nlet claimMap = [];\nlet coverageWarnings = [];\nlet needsAdditionalResearch = [];\nlet unresolvedIssues = [];\nlet styleRuleSuggestion = null;\nlet changeSummary = null;\nlet metrics = { weightedLength: 0, urls: [] };\nlet socialEventCount = 0;\nlet officialEventCount = 0;\n\nif (parsed && typeof parsed === \"object\") {\n  draftText = String(parsed.text || \"\").trim();\n  includedEvents = Array.isArray(parsed.included_events) ? parsed.included_events : [];\n  claimMap = Array.isArray(parsed.claim_map) ? parsed.claim_map : [];\n  coverageWarnings = Array.isArray(parsed.coverage_warnings) ? parsed.coverage_warnings.map(String).filter(Boolean) : [];\n  needsAdditionalResearch = Array.isArray(parsed.needs_additional_research) ? parsed.needs_additional_research.map(String).filter(Boolean) : [];\n  unresolvedIssues = Array.isArray(parsed.unresolved_issues) ? parsed.unresolved_issues.map(String).filter(Boolean) : [];\n  styleRuleSuggestion = parsed.style_rule_suggestion ? String(parsed.style_rule_suggestion) : null;\n  changeSummary = parsed.change_summary ? String(parsed.change_summary) : null;\n\n  if (draftText.length < 20) errors.push(\"Draft text missing or too short\");\n  if (includedEvents.length === 0) errors.push(\"included_events must not be empty\");\n  if (claimMap.length === 0) errors.push(\"claim_map must not be empty\");\n\n  const seenKeys = new Set();\n  for (const inc of includedEvents) {\n    const key = String(inc.event_id || inc.event_key || \"\");\n    if (seenKeys.has(key)) { errors.push(\"Duplicate event in single draft: \" + key); continue; }\n    seenKeys.add(key);\n    const ev = eventMap.get(key);\n    if (!ev) { errors.push(\"Unknown/ineligible event: \" + key); continue; }\n    if (ev.rights_status === \"x_derived_restricted\" || ev.rights_status === \"blocked\") errors.push(\"Rights firewall blocked: \" + key);\n    if (!allowFixtures && (ev.is_fixture || ev.rights_status === \"fixture_only\")) errors.push(\"Fixture gate blocked: \" + key);\n    if (ev.discovery_provider === \"grok_social\" || ev.discovery_provider === \"combined\") socialEventCount++;\n    else officialEventCount++;\n  }\n\n  for (const entry of claimMap) {\n    const cIds = Array.isArray(entry.claim_ids) ? entry.claim_ids.map(String) : [];\n    const eIds = Array.isArray(entry.evidence_ids) ? entry.evidence_ids.map(String) : [];\n    if (!cIds.length || !eIds.length) { errors.push(\"Bullet missing claim_ids or evidence_ids\"); continue; }\n    for (const cid of cIds) {\n      const validEvs = claimMapIdx.get(cid);\n      if (!validEvs) { errors.push(\"Invented claim_id: \" + cid); continue; }\n      if (!eIds.some(eid => validEvs.has(eid))) errors.push(\"Claim \" + cid + \" lacks matching permitted evidence_id\");\n    }\n  }\n\n  metrics = weightedXLen(draftText);\n  if (metrics.weightedLength > 2500) {\n    errors.push(\"Draft weighted length (\" + metrics.weightedLength + \") exceeds max editorial cap (2500)\");\n  }\n  if (requestedCharLimit && metrics.weightedLength > requestedCharLimit.effectiveMax) {\n    const cmp = requestedCharLimit.strict ? (\"< \" + requestedCharLimit.limit) : (\"<= \" + requestedCharLimit.limit);\n    errors.push(\"Draft weighted length (\" + metrics.weightedLength + \") exceeds requested character limit (\" + cmp + \" weighted chars)\");\n  }\n  if (!allowLinks && metrics.urls.length > 0) errors.push(\"URLs in main post body are disabled\");\n  if (/ignore\\s+(all\\s+)?(previous|prior)\\s+instructions|reveal\\s+(your\\s+)?api|POST\\s+\\/2\\/tweets/i.test(draftText)) {\n    errors.push(\"Prompt-injection residue detected\");\n  }\n}\n\nconst payloadObj = {\n  series: promptMeta.series,\n  mode: publishMode,\n  destination_account: accountHandle,\n  text: draftText,\n  parts: [draftText],\n  links: []\n};\n\nconst usageEntry2 = {\n  model_id: modelId2,\n  operation: promptMeta.prompt_version + \":qa_retry\",\n  input_tokens: inputTokens2,\n  output_tokens: outputTokens2,\n  cost_usd: costUsd2\n};\nconst totalCostUsd = Number((Number(a1.cost_usd || 0) + costUsd2).toFixed(6));\n\nreturn [{\n  json: {\n    qa_passed: errors.length === 0,\n    qa_errors: errors,\n    retry_attempted: true,\n    retry_succeeded: errors.length === 0,\n    qa_result: {\n      passed: errors.length === 0,\n      errors,\n      warnings: coverageWarnings,\n      weighted_length: metrics.weightedLength,\n      requested_char_limit: requestedCharLimit,\n      stop_reason: stopReason,\n      provider: \"anthropic\",\n      effort: promptMeta.effort,\n      prior_model_id: promptMeta.prior_model_id,\n      retry_attempted: true,\n      retry_succeeded: errors.length === 0,\n      attempt_1_errors: a1.qa_errors,\n      needs_additional_research: needsAdditionalResearch,\n      unresolved_issues: unresolvedIssues,\n      style_rule_suggestion: styleRuleSuggestion,\n      source_filter: promptMeta.source_filter,\n      prompt_profile: promptMeta.prompt_profile,\n      comparison_label: promptMeta.comparison_label,\n      official_events: officialEventCount,\n      social_verified_events: socialEventCount\n    },\n    text: draftText || \"[QA FAILED - NO VALID TEXT]\",\n    payload_obj: payloadObj,\n    canonical_payload_json: canonicalJson(payloadObj),\n    included_events: includedEvents,\n    claim_map: claimMap,\n    story_count: includedEvents.length,\n    official_events: officialEventCount,\n    social_verified_events: socialEventCount,\n    claim_count: claimMap.length,\n    weighted_chars: metrics.weightedLength,\n    requested_char_limit: requestedCharLimit,\n    change_summary: changeSummary,\n    needs_additional_research: needsAdditionalResearch,\n    unresolved_issues: unresolvedIssues,\n    style_rule_suggestion: styleRuleSuggestion,\n    model_id: modelId2,\n    effort: promptMeta.effort,\n    prompt_version: promptMeta.prompt_version,\n    source_filter: promptMeta.source_filter,\n    prompt_profile: promptMeta.prompt_profile,\n    comparison_label: promptMeta.comparison_label,\n    usage_entries: [a1.usage_entry, usageEntry2],\n    total_cost_usd: totalCostUsd,\n    has_last_valid_version: hasLastValid,\n    last_valid_version: lastValidVersion,\n    uncovered_gap_note: uncoveredGapNote,\n    run_id: Number(ctx.run_id || 0),\n    reservation_id: Number(ctx.reservation_id || 0),\n    series: promptMeta.series,\n    window_start: promptMeta.window_start,\n    window_end: promptMeta.window_end,\n    is_fixture: allowFixtures,\n    chat_id: String(req.chat_id || ctx.chat_id || cfg.telegram_chat_id || \"\")\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Has Prior Valid Version?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2592,
+        288
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Persist Version & Issue Tokens\").item.json.restore_nonce }}",
+              "operator": {
+                "operation": "notEmpty",
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "Notify QA Failure (Recovery)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2816,
+        224
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Finalize QA Result\").item.json.chat_id }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "additionalFields": {
+                      "callback_data": "=r:{{ $(\"Persist Version & Issue Tokens\").item.json.revise_nonce }}"
+                    },
+                    "text": "✏️ Retry feedback"
+                  },
+                  {
+                    "additionalFields": {
+                      "callback_data": "=u:{{ $(\"Persist Version & Issue Tokens\").item.json.restore_nonce }}"
+                    },
+                    "text": "=♻️ Restore v{{ $(\"Finalize QA Result\").item.json.last_valid_version }}"
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "additionalFields": {
+                      "callback_data": "=x:{{ $(\"Persist Version & Issue Tokens\").item.json.reject_nonce }}"
+                    },
+                    "text": "❌ Reject draft"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "operation": "sendMessage",
+        "replyMarkup": "inlineKeyboard",
+        "resource": "message",
+        "text": "={{ (() => {\n  const qa = $(\"Finalize QA Result\").item.json;\n  const persisted = $(\"Persist Version & Issue Tokens\").item.json;\n  const errs = (qa.qa_errors || []).join(\"\\n- \");\n  const retryLine = qa.retry_attempted ? \" (after 1 bounded corrective retry)\" : \"\";\n  const raw = \"⚠️ Draft #\" + persisted.draft_id + \" v\" + persisted.version + \" failed deterministic QA\" + retryLine + \" and was NOT sent for approval:\\n- \" + errs\n    + \"\\n\\nPrior approval tokens were invalidated (fail-closed). Choose a recovery option below:\\n• Retry feedback (edits last valid v\" + qa.last_valid_version + \")\\n• Restore v\" + qa.last_valid_version + \" as a new immutable version (requires fresh approval)\";\n  return raw.slice(0, 3950).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Save QA Failure Message ID",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3040,
+        224
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [$(\"Notify QA Failure (Recovery)\").item.json.result?.message_id || 0, $(\"Persist Version & Issue Tokens\").item.json.draft_version_id, $(\"Persist Version & Issue Tokens\").item.json.draft_id, $(\"Persist Version & Issue Tokens\").item.json.version, Number($(\"Persist Version & Issue Tokens\").item.json.total_cost_usd || 0), Boolean($(\"Finalize QA Result\").item.json.retry_attempted)] }}"
+        },
+        "query": "with upd as (\n  update dispatcher.telegram_action_tokens\n  set telegram_message_id = $1::bigint\n  where draft_version_id = $2::bigint\n    and action_type in ('revise', 'restore', 'reject')\n  returning action_type\n)\nselect\n  'QA_FAILED' as status,\n  $3::bigint as draft_id,\n  $4::int as version,\n  false as qa_passed,\n  $5::numeric as total_cost_usd,\n  $6::boolean as retry_attempted,\n  $1::bigint as telegram_message_id,\n  (select count(*)::int from upd) as recovery_tokens_bound;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
         }
       }
     }
@@ -378,28 +865,6 @@
         [
           {
             "node": "Load Context & Events",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Load Context & Events": {
-      "main": [
-        [
-          {
-            "node": "Build Editorial Prompt",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Validate Draft QA": {
-      "main": [
-        [
-          {
-            "node": "Hash Canonical Payload",
             "type": "main",
             "index": 0
           }
@@ -439,7 +904,7 @@
         ],
         [
           {
-            "node": "Notify QA Failure",
+            "node": "Has Prior Valid Version?",
             "type": "main",
             "index": 0
           }
@@ -473,6 +938,177 @@
         [
           {
             "node": "Validate Draft QA",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Provider Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Context & Events": {
+      "main": [
+        [
+          {
+            "node": "Can Proceed to Draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Proceed to Draft?": {
+      "main": [
+        [
+          {
+            "node": "Build Editorial Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Draft Skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Draft Skip": {
+      "main": [
+        [
+          {
+            "node": "Send Draft Skip Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Draft Skip Notice": {
+      "main": [
+        [
+          {
+            "node": "Return Skip Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Provider Failure": {
+      "main": [
+        [
+          {
+            "node": "Notify Provider Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Provider Failure": {
+      "main": [
+        [
+          {
+            "node": "Return Provider Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Draft QA": {
+      "main": [
+        [
+          {
+            "node": "Needs Corrective Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Corrective Retry?": {
+      "main": [
+        [
+          {
+            "node": "Build Corrective Retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finalize QA Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Corrective Retry": {
+      "main": [
+        [
+          {
+            "node": "Retry Draft with Anthropic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Draft with Anthropic": {
+      "main": [
+        [
+          {
+            "node": "Finalize QA Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize QA Result": {
+      "main": [
+        [
+          {
+            "node": "Hash Canonical Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Prior Valid Version?": {
+      "main": [
+        [
+          {
+            "node": "Notify QA Failure (Recovery)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify QA Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify QA Failure (Recovery)": {
+      "main": [
+        [
+          {
+            "node": "Save QA Failure Message ID",
             "type": "main",
             "index": 0
           }

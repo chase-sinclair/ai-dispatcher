@@ -1,0 +1,938 @@
+{
+  "name": "06 - Editorial Scheduler",
+  "description": "Unattended America/New_York DST-safe editorial scheduler for In Case You Missed AI (every 2d 08:30 ET), AI Battle Labs (Mon 09:00 ET), and 6h cheap official feed refresh, with research overlap reuse, atomic leases, and controlled downtime catch-up.",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "05 - Errors and Maintenance",
+    "timezone": "America/New_York",
+    "saveExecutionProgress": false,
+    "saveManualExecutions": false,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "executionTimeout": 300
+  },
+  "tags": [
+    "ai-dispatcher",
+    "ops",
+    "scheduler"
+  ],
+  "nodeGroups": [
+    {
+      "name": "Schedule Evaluation (ET/DST)",
+      "description": "Loads schedules/config, evaluates America/New_York DST due windows and downtime catch-up, and routes actions.",
+      "nodeNames": [
+        "Load Schedule State",
+        "Evaluate Due Schedules (ET/DST)",
+        "Route Scheduled Action"
+      ]
+    },
+    {
+      "name": "Pre-Draft Research Reuse & Refresh",
+      "description": "Checks research reuse TTL and runs official primary feeds and isolated Grok social discovery only when stale.",
+      "nodeNames": [
+        "Check Research Freshness",
+        "Need Official Research?",
+        "Run Pre-Draft Official Research",
+        "After Official Research",
+        "Need Grok Research?",
+        "Run Pre-Draft Grok Social",
+        "After Grok Research"
+      ]
+    },
+    {
+      "name": "Scheduled Draft & Completion",
+      "description": "Invokes 02 - Draft Pipeline for the exact ET window and atomically completes or backs off the schedule slot.",
+      "nodeNames": [
+        "Run Scheduled Draft Pipeline",
+        "Complete Series Schedule"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Schedule Tick (15m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        176
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Load Schedule State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        224,
+        272
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with cfg as (\n  select\n    coalesce(jsonb_object_agg(key, value), '{}'::jsonb) as config,\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'telegram_chat_id' then value #>> '{}' end), '') as chat_id\n  from dispatcher.runtime_config\n), scheds as (\n  select coalesce(jsonb_agg(to_jsonb(s) order by case when s.series = 'general' then 1 else 2 end), '[]'::jsonb) as schedules\n  from dispatcher.series_schedules s\n), last_off as (\n  select id, status, finished_at,\n         extract(epoch from (window_end - window_start)) / 3600.0 as window_hours\n  from dispatcher.workflow_runs\n  where workflow_name = '01 - Research Engine'\n    and status in ('SUCCESS', 'PARTIAL')\n    and finished_at is not null\n  order by finished_at desc\n  limit 1\n), last_grok as (\n  select id, status, finished_at,\n         extract(epoch from (window_end - window_start)) / 3600.0 as window_hours\n  from dispatcher.workflow_runs\n  where workflow_name = '01b - Grok Social Intelligence'\n    and status in ('SUCCESS', 'PARTIAL')\n    and finished_at is not null\n  order by finished_at desc\n  limit 1\n)\nselect\n  now() as db_now,\n  cfg.config,\n  cfg.env,\n  cfg.chat_id,\n  scheds.schedules,\n  (select to_jsonb(last_off) from last_off) as last_official_run,\n  (select to_jsonb(last_grok) from last_grok) as last_grok_run\nfrom cfg, scheds;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "On Schedule Test Request",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        368
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "override_now_iso",
+              "type": "string"
+            },
+            {
+              "name": "force_series",
+              "type": "string"
+            },
+            {
+              "name": "skip_research",
+              "type": "boolean"
+            },
+            {
+              "name": "dry_check_only",
+              "type": "boolean"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Evaluate Due Schedules (ET/DST)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        272
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const state = $('Load Schedule State').first().json;\nconst cfg = state.config || {};\nlet req = {};\ntry {\n  const manualItems = $('On Schedule Test Request').all();\n  if (manualItems && manualItems.length > 0) req = manualItems[0].json || {};\n} catch (_) {\n  req = {};\n}\n\nconst overrideNowIso = String(req.override_now_iso || '').trim();\nconst forceSeries = String(req.force_series || '').trim();\nconst skipResearch = Boolean(req.skip_research);\nconst dryCheckOnly = Boolean(req.dry_check_only);\n\nconst nowDate = overrideNowIso ? new Date(overrideNowIso) : new Date(state.db_now || Date.now());\nconst schedulingEnabled = cfg.scheduling_enabled !== false && String(cfg.scheduling_enabled) !== 'false';\nconst generalEnabled = cfg.schedule_general_enabled !== false && String(cfg.schedule_general_enabled) !== 'false';\nconst battleEnabled = cfg.schedule_battle_labs_enabled !== false && String(cfg.schedule_battle_labs_enabled) !== 'false';\nconst grokEnabled = cfg.grok_research_enabled === true || String(cfg.grok_research_enabled) === 'true';\nconst reuseTtlMin = Number(cfg.research_reuse_ttl_minutes || 90);\nconst officialPollHours = Number(cfg.official_feed_poll_hours || 6);\n\nconst DEFAULT_TZ = 'America/New_York';\n\nfunction getZonedParts(date, timeZone = DEFAULT_TZ) {\n  const formatter = new Intl.DateTimeFormat('en-US', {\n    timeZone,\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit',\n    weekday: 'short',\n    hour: '2-digit',\n    minute: '2-digit',\n    second: '2-digit',\n    hourCycle: 'h23',\n  });\n  const parts = Object.fromEntries(formatter.formatToParts(date).map(p => [p.type, p.value]));\n  return {\n    year: Number(parts.year),\n    month: Number(parts.month),\n    day: Number(parts.day),\n    weekday: parts.weekday,\n    hour: Number(parts.hour),\n    minute: Number(parts.minute),\n    second: Number(parts.second),\n  };\n}\n\nfunction localWallTimeToUtc(year, month, day, hour = 0, minute = 0, timeZone = DEFAULT_TZ) {\n  let utcMs = Date.UTC(year, month - 1, day, hour, minute, 0, 0);\n  for (let i = 0; i < 3; i += 1) {\n    const p = getZonedParts(new Date(utcMs), timeZone);\n    const asUtcMs = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, 0);\n    const targetMs = Date.UTC(year, month - 1, day, hour, minute, 0, 0);\n    const diff = targetMs - asUtcMs;\n    if (diff === 0) break;\n    utcMs += diff;\n  }\n  return new Date(utcMs);\n}\n\nfunction addCalendarDays(year, month, day, deltaDays) {\n  const d = new Date(Date.UTC(year, month - 1, day + deltaDays));\n  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };\n}\n\nfunction computeNextGeneralDue(currentDueDate, timeZone = DEFAULT_TZ) {\n  const p = getZonedParts(new Date(currentDueDate), timeZone);\n  const nextDay = addCalendarDays(p.year, p.month, p.day, 2);\n  return localWallTimeToUtc(nextDay.year, nextDay.month, nextDay.day, 8, 30, timeZone);\n}\n\nfunction computeGeneralWindow(windowEndDate, timeZone = DEFAULT_TZ) {\n  const end = new Date(windowEndDate);\n  const p = getZonedParts(end, timeZone);\n  const startDay = addCalendarDays(p.year, p.month, p.day, -2);\n  const windowStart = localWallTimeToUtc(startDay.year, startDay.month, startDay.day, p.hour, p.minute, timeZone);\n  const lateDiscoveryStart = new Date(windowStart.getTime() - 12 * 3600 * 1000);\n  return {\n    windowStart: windowStart.toISOString(),\n    windowEnd: end.toISOString(),\n    lateDiscoveryStart: lateDiscoveryStart.toISOString(),\n  };\n}\n\nfunction computeBattleLabsWindow(referenceDate, timeZone = DEFAULT_TZ) {\n  const ref = new Date(referenceDate);\n  const p = getZonedParts(ref, timeZone);\n  const weekdayOffset = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[p.weekday];\n  const currentMonday = addCalendarDays(p.year, p.month, p.day, -weekdayOffset);\n  const prevMonday = addCalendarDays(currentMonday.year, currentMonday.month, currentMonday.day, -7);\n  const nextMonday = addCalendarDays(currentMonday.year, currentMonday.month, currentMonday.day, 7);\n  return {\n    windowStart: localWallTimeToUtc(prevMonday.year, prevMonday.month, prevMonday.day, 0, 0, timeZone).toISOString(),\n    windowEnd: localWallTimeToUtc(currentMonday.year, currentMonday.month, currentMonday.day, 0, 0, timeZone).toISOString(),\n    nextDueAt: localWallTimeToUtc(nextMonday.year, nextMonday.month, nextMonday.day, 9, 0, timeZone).toISOString(),\n  };\n}\n\nfunction evaluateDue(series, nextDueAtIso, tz) {\n  const dueDate = new Date(nextDueAtIso);\n  if (nowDate < dueDate) {\n    return { isDue: false, skippedCount: 0, uncoveredGap: null, nextDueAt: dueDate.toISOString() };\n  }\n  let cursor = dueDate;\n  let lastDue = dueDate;\n  let dueCount = 0;\n  while (cursor <= nowDate && dueCount < 100) {\n    lastDue = cursor;\n    dueCount += 1;\n    if (series === 'general') {\n      cursor = computeNextGeneralDue(cursor, tz);\n    } else {\n      const p = getZonedParts(cursor, tz);\n      const nextMon = addCalendarDays(p.year, p.month, p.day, 7);\n      cursor = localWallTimeToUtc(nextMon.year, nextMon.month, nextMon.day, 9, 0, tz);\n    }\n  }\n  const win = series === 'general' ? computeGeneralWindow(lastDue, tz) : computeBattleLabsWindow(lastDue, tz);\n  const skippedCount = Math.max(0, dueCount - 1);\n  const uncoveredGap = skippedCount > 0\n    ? {\n        firstMissedDueAt: dueDate.toISOString(),\n        catchupWindowStart: win.windowStart,\n        missedRuns: skippedCount,\n      }\n    : null;\n  return {\n    isDue: true,\n    windowStart: win.windowStart,\n    windowEnd: win.windowEnd,\n    lateDiscoveryStart: win.lateDiscoveryStart || win.windowStart,\n    skippedCount,\n    uncoveredGap,\n    nextDueAt: cursor.toISOString(),\n  };\n}\n\nconst schedules = Array.isArray(state.schedules) ? state.schedules : [];\nconst battleRow = schedules.find(s => s.series === 'battle_labs');\nconst battleDueSoon = battleRow && battleEnabled\n  ? (Date.parse(battleRow.next_due_at) - nowDate.getTime()) <= (2 * 3600 * 1000)\n  : false;\n\nconst actions = [];\n\nif (schedulingEnabled || dryCheckOnly) {\n  for (const row of schedules) {\n    const series = row.series;\n    if (forceSeries && forceSeries !== series) continue;\n    const seriesOn = (series === 'general' ? generalEnabled : battleEnabled) && (row.enabled !== false);\n    if (!seriesOn && !dryCheckOnly) continue;\n\n    if (!dryCheckOnly && row.in_progress_until && Date.parse(row.in_progress_until) > nowDate.getTime()) {\n      continue;\n    }\n\n    const tz = row.timezone || DEFAULT_TZ;\n    const ev = evaluateDue(series, row.next_due_at, tz);\n    if (!ev.isDue) continue;\n\n    const grokWindowHours = (series === 'battle_labs' || (series === 'general' && battleDueSoon)) ? 168 : 48;\n    const officialWindowHours = 168;\n    const gapNote = ev.uncoveredGap\n      ? ('Downtime catch-up: skipped ' + ev.skippedCount + ' earlier missed slot(s); uncovered gap since ' + ev.uncoveredGap.firstMissedDueAt.slice(0, 16) + 'Z.')\n      : '';\n\n    actions.push({\n      action_type: dryCheckOnly ? 'dry_plan' : 'series_due',\n      series,\n      scheduling_enabled: schedulingEnabled,\n      series_enabled: seriesOn,\n      now_iso: nowDate.toISOString(),\n      window_start: ev.windowStart,\n      window_end: ev.windowEnd,\n      late_discovery_start: ev.lateDiscoveryStart,\n      next_due_at: ev.nextDueAt,\n      skipped_count: ev.skippedCount,\n      uncovered_gap: ev.uncoveredGap,\n      uncovered_gap_note: gapNote,\n      official_window_hours: officialWindowHours,\n      grok_window_hours: grokWindowHours,\n      grok_enabled: grokEnabled,\n      reuse_ttl_minutes: reuseTtlMin,\n      skip_research: skipResearch,\n      chat_id: state.chat_id || '',\n    });\n  }\n\n  if (actions.length === 0 && !forceSeries) {\n    const lastOffAt = state.last_official_run?.finished_at ? Date.parse(state.last_official_run.finished_at) : 0;\n    const ageHours = lastOffAt ? (nowDate.getTime() - lastOffAt) / (3600 * 1000) : 999;\n    if (ageHours >= officialPollHours) {\n      actions.push({\n        action_type: dryCheckOnly ? 'dry_plan' : 'background_official',\n        now_iso: nowDate.toISOString(),\n        last_official_age_hours: Number(ageHours.toFixed(2)),\n        official_window_hours: 168,\n        scheduling_enabled: schedulingEnabled,\n      });\n    }\n  }\n}\n\nif (dryCheckOnly && actions.length === 0) {\n  return [{\n    json: {\n      action_type: 'dry_plan',\n      scheduling_enabled: schedulingEnabled,\n      now_iso: nowDate.toISOString(),\n      due_count: 0,\n      schedules: schedules.map(s => ({ series: s.series, next_due_at: s.next_due_at, enabled: s.enabled, last_status: s.last_status })),\n    },\n  }];\n}\n\nreturn actions.map(a => ({ json: a }));"
+      }
+    },
+    {
+      "name": "Route Scheduled Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        256
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "outputKey": "series_due",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "series_due"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "background_official",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "background_official"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "dry_plan",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "dry_plan"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      }
+    },
+    {
+      "name": "Claim Series Lease",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1120,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from dispatcher.claim_series_schedule_lease($1, 15);",
+        "options": {
+          "queryReplacement": "={{ [$(\"Loop Due Series\").item.json.series] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Lease Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Claim Series Lease\").item.json.claimed }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": true
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Check Research Freshness",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1568,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with last_off as (\n  select id, finished_at\n  from dispatcher.workflow_runs\n  where workflow_name = '01 - Research Engine'\n    and status in ('SUCCESS', 'PARTIAL')\n    and finished_at >= now() - make_interval(mins => greatest($1::int, 5))\n  order by finished_at desc\n  limit 1\n), last_grok as (\n  select id, finished_at,\n         coalesce(extract(epoch from (window_end - window_start)) / 3600.0, 0) as covered_hours\n  from dispatcher.workflow_runs\n  where workflow_name = '01b - Grok Social Intelligence'\n    and status in ('SUCCESS', 'PARTIAL')\n    and finished_at >= now() - make_interval(mins => greatest($1::int, 5))\n    and coalesce(extract(epoch from (window_end - window_start)) / 3600.0, 0) >= ($2::numeric - 1)\n  order by finished_at desc\n  limit 1\n)\nselect\n  exists (select 1 from last_off) as official_fresh,\n  exists (select 1 from last_grok) as grok_fresh,\n  (select id from last_off) as reused_official_run_id,\n  (select id from last_grok) as reused_grok_run_id;",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Loop Due Series\").item.json.reuse_ttl_minutes || 90), Number($(\"Loop Due Series\").item.json.grok_window_hours || 48)] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Need Official Research?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1792,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Check Research Freshness\").item.json.official_fresh }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              },
+              "rightValue": true
+            },
+            {
+              "leftValue": "={{ $(\"Loop Due Series\").item.json.skip_research }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              },
+              "rightValue": true
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Run Pre-Draft Official Research",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "JaTcfgibr1DbEqUj",
+          "cachedResultName": "01 - Research Engine"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "window_hours": "={{ Number($(\"Loop Due Series\").item.json.official_window_hours || 168) }}",
+            "force_refresh": false
+          },
+          "schema": [
+            {
+              "id": "window_hours",
+              "displayName": "window_hours",
+              "type": "number",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "force_refresh",
+              "displayName": "force_refresh",
+              "type": "boolean",
+              "required": false,
+              "display": true
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "After Official Research",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2240,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Loop Due Series",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        896,
+        80
+      ],
+      "parameters": {
+        "batchSize": 1
+      }
+    },
+    {
+      "name": "Run Background Official Feeds",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        896,
+        272
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "JaTcfgibr1DbEqUj",
+          "cachedResultName": "01 - Research Engine"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "window_hours": 168,
+            "force_refresh": false
+          },
+          "schema": [
+            {
+              "id": "window_hours",
+              "displayName": "window_hours",
+              "type": "number",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "force_refresh",
+              "displayName": "force_refresh",
+              "type": "boolean",
+              "required": false,
+              "display": true
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Return Dry Schedule Plan",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        896,
+        464
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Need Grok Research?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2464,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Loop Due Series\").item.json.grok_enabled }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": true
+            },
+            {
+              "leftValue": "={{ $(\"Check Research Freshness\").item.json.grok_fresh }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              },
+              "rightValue": true
+            },
+            {
+              "leftValue": "={{ $(\"Loop Due Series\").item.json.skip_research }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              },
+              "rightValue": true
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Run Pre-Draft Grok Social",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2688,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "IHYo3JGz8RuC5oOt",
+          "cachedResultName": "01b - Grok Social Intelligence"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "window_hours": "={{ Number($(\"Loop Due Series\").item.json.grok_window_hours || 48) }}",
+            "run_web_discovery": true
+          },
+          "schema": [
+            {
+              "id": "window_hours",
+              "displayName": "window_hours",
+              "type": "number",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "run_web_discovery",
+              "displayName": "run_web_discovery",
+              "type": "boolean",
+              "required": false,
+              "display": true
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "After Grok Research",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2912,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Run Scheduled Draft Pipeline",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3136,
+        80
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "6j8cPRyRH0bdslpQ",
+          "cachedResultName": "02 - Draft Pipeline"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "generate",
+            "series": "={{ $(\"Loop Due Series\").item.json.series }}",
+            "draft_id": 0,
+            "feedback": "",
+            "use_fixtures": false,
+            "chat_id": "={{ $(\"Loop Due Series\").item.json.chat_id }}",
+            "source_filter": "combined",
+            "prompt_profile": "",
+            "comparison_label": "",
+            "window_start": "={{ $(\"Loop Due Series\").item.json.window_start }}",
+            "window_end": "={{ $(\"Loop Due Series\").item.json.window_end }}",
+            "late_discovery_start": "={{ $(\"Loop Due Series\").item.json.late_discovery_start }}",
+            "trigger_source": "scheduled",
+            "uncovered_gap_note": "={{ $(\"Loop Due Series\").item.json.uncovered_gap_note }}"
+          },
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "series",
+              "displayName": "series",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "draft_id",
+              "displayName": "draft_id",
+              "type": "number",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "use_fixtures",
+              "displayName": "use_fixtures",
+              "type": "boolean",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "source_filter",
+              "displayName": "source_filter",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "prompt_profile",
+              "displayName": "prompt_profile",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "comparison_label",
+              "displayName": "comparison_label",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "window_start",
+              "displayName": "window_start",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "window_end",
+              "displayName": "window_end",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "late_discovery_start",
+              "displayName": "late_discovery_start",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "trigger_source",
+              "displayName": "trigger_source",
+              "type": "string",
+              "required": false,
+              "display": true
+            },
+            {
+              "id": "uncovered_gap_note",
+              "displayName": "uncovered_gap_note",
+              "type": "string",
+              "required": false,
+              "display": true
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Complete Series Schedule",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3360,
+        80
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select * from dispatcher.complete_series_schedule_run(\n  $1,\n  $2,\n  nullif($3, '')::timestamptz,\n  nullif($4, '')::timestamptz,\n  nullif($5, '')::jsonb,\n  nullif($6, ''),\n  $7::int\n);",
+        "options": {
+          "queryReplacement": "={{ (() => {\n  const item = $(\"Loop Due Series\").item.json;\n  const res = $(\"Run Scheduled Draft Pipeline\").item.json || {};\n  const st = String(res.status || \"\");\n  const skipReason = String(res.skip_reason || \"\");\n  const isBudgetBlock = st === \"SKIPPED\" && skipReason.includes(\"budget\");\n  const isConcurrentBlock = st === \"SKIPPED\" && skipReason === \"concurrent_run_active\";\n  const isCleanSkip = st === \"SKIPPED\" && !isBudgetBlock && !isConcurrentBlock;\n  const isSuccess = st === \"AWAITING_REVIEW\" || st === \"QA_FAILED\";\n  const dbStatus = isSuccess ? \"SUCCESS\" : ((isCleanSkip || isBudgetBlock || isConcurrentBlock) ? \"SKIPPED\" : \"FAILED\");\n  const nextDue = (isSuccess || isCleanSkip) ? item.next_due_at : \"\";\n  const watermark = (isSuccess || isCleanSkip) ? item.window_end : \"\";\n  const gapJson = item.uncovered_gap ? JSON.stringify(item.uncovered_gap) : \"\";\n  const errMsg = dbStatus === \"FAILED\"\n    ? String(res.error?.message || res.error || \"Scheduled draft pipeline failed\")\n    : ((isBudgetBlock || isConcurrentBlock) ? (\"Deferred due to \" + skipReason) : \"\");\n  const backoffMin = isBudgetBlock ? 360 : (isConcurrentBlock ? 5 : (dbStatus === \"FAILED\" ? 60 : 0));\n  return [item.series, dbStatus, nextDue, watermark, gapJson, errMsg, backoffMin];\n})() }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Tick (15m)": {
+      "main": [
+        [
+          {
+            "node": "Load Schedule State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Schedule State": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Due Schedules (ET/DST)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On Schedule Test Request": {
+      "main": [
+        [
+          {
+            "node": "Load Schedule State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Due Schedules (ET/DST)": {
+      "main": [
+        [
+          {
+            "node": "Route Scheduled Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Scheduled Action": {
+      "main": [
+        [
+          {
+            "node": "Loop Due Series",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run Background Official Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Dry Schedule Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Series Lease": {
+      "main": [
+        [
+          {
+            "node": "Lease Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lease Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Check Research Freshness",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Due Series",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Research Freshness": {
+      "main": [
+        [
+          {
+            "node": "Need Official Research?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Need Official Research?": {
+      "main": [
+        [
+          {
+            "node": "Run Pre-Draft Official Research",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "After Official Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Pre-Draft Official Research": {
+      "main": [
+        [
+          {
+            "node": "After Official Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After Official Research": {
+      "main": [
+        [
+          {
+            "node": "Need Grok Research?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Due Series": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Claim Series Lease",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Need Grok Research?": {
+      "main": [
+        [
+          {
+            "node": "Run Pre-Draft Grok Social",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "After Grok Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Pre-Draft Grok Social": {
+      "main": [
+        [
+          {
+            "node": "After Grok Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After Grok Research": {
+      "main": [
+        [
+          {
+            "node": "Run Scheduled Draft Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Scheduled Draft Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Complete Series Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete Series Schedule": {
+      "main": [
+        [
+          {
+            "node": "Loop Due Series",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

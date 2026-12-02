@@ -273,3 +273,43 @@ test('Editorial QA programmatically enforces explicit revision character-limit r
   });
   assert.equal(withinLimit.passed, true, `Unexpected QA errors: ${withinLimit.errors.join('; ')}`);
 });
+
+test('Schedule calculator handles DST fall-back, year boundaries, and Battle Labs multi-week catch-up', () => {
+  // Fall-back in America/New_York: 2026-11-01 02:00 EDT -> 01:00 EST (EDT -04:00 to EST -05:00)
+  // General due on 2026-11-02 08:30 EST (= 13:30Z); window start 2 days prior is 2026-10-31 08:30 EDT (= 12:30Z -> 49h exact!)
+  const nov2Due = localWallTimeToUtc(2026, 11, 2, 8, 30, 'America/New_York');
+  assert.equal(nov2Due.toISOString(), '2026-11-02T13:30:00.000Z');
+  const fallWindow = computeGeneralWindow(nov2Due, 'America/New_York');
+  assert.equal(fallWindow.windowStart, '2026-10-31T12:30:00.000Z');
+  assert.equal(fallWindow.windowEnd, '2026-11-02T13:30:00.000Z');
+  const fallSpanHours = (Date.parse(fallWindow.windowEnd) - Date.parse(fallWindow.windowStart)) / (3600 * 1000);
+  assert.equal(fallSpanHours, 49);
+
+  // Battle Labs on Monday 2026-11-02 09:00 EST -> [Oct 26 00:00 EDT (04:00Z), Nov 2 00:00 EST (05:00Z)) = 169h exact
+  const nov2Battle = computeBattleLabsWindow(localWallTimeToUtc(2026, 11, 2, 9, 0, 'America/New_York'), 'America/New_York');
+  assert.equal(nov2Battle.windowStart, '2026-10-26T04:00:00.000Z');
+  assert.equal(nov2Battle.windowEnd, '2026-11-02T05:00:00.000Z');
+  assert.equal(nov2Battle.nextDueAt, '2026-11-09T14:00:00.000Z');
+
+  // Year boundary: General due Dec 31 2026 08:30 EST -> next due Jan 2 2027 08:30 EST
+  const dec31Due = localWallTimeToUtc(2026, 12, 31, 8, 30, 'America/New_York');
+  const jan1Check = evaluateDueSchedule({
+    series: 'general',
+    nextDueAt: dec31Due,
+    now: localWallTimeToUtc(2027, 1, 1, 12, 0, 'America/New_York'),
+  });
+  assert.equal(jan1Check.isDue, true);
+  assert.equal(jan1Check.skippedCount, 0);
+  assert.equal(jan1Check.nextDueAt, localWallTimeToUtc(2027, 1, 2, 8, 30, 'America/New_York').toISOString());
+
+  // Battle Labs missed 3 Mondays (asleep Dec 7 -> Dec 22): catches up ONLY Dec 21 window and flags 2 skipped Mondays
+  const dueDec7 = localWallTimeToUtc(2026, 12, 7, 9, 0, 'America/New_York');
+  const wokeDec22 = localWallTimeToUtc(2026, 12, 22, 10, 0, 'America/New_York');
+  const battleCatchup = evaluateDueSchedule({ series: 'battle_labs', nextDueAt: dueDec7, now: wokeDec22 });
+  assert.equal(battleCatchup.isDue, true);
+  assert.equal(battleCatchup.skippedCount, 2); // Dec 7 and Dec 14 skipped; Dec 21 caught up
+  assert.equal(battleCatchup.windowStart, localWallTimeToUtc(2026, 12, 14, 0, 0, 'America/New_York').toISOString());
+  assert.equal(battleCatchup.windowEnd, localWallTimeToUtc(2026, 12, 21, 0, 0, 'America/New_York').toISOString());
+  assert.equal(battleCatchup.nextDueAt, localWallTimeToUtc(2026, 12, 28, 9, 0, 'America/New_York').toISOString());
+  assert.equal(battleCatchup.uncoveredGap?.missedRuns, 2);
+});

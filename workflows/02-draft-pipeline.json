@@ -4,7 +4,7 @@
   "active": false,
   "settings": {
     "timezone": "America/New_York",
-    "errorWorkflow": "FzKLSLtWgubsRPU3",
+    "errorWorkflow": "05 - Errors and Maintenance",
     "saveDataErrorExecution": "none",
     "saveDataSuccessExecution": "none",
     "executionOrder": "v1",
@@ -15,9 +15,36 @@
     "subworkflow",
     "draft-pipeline"
   ],
+  "nodeGroups": [
+    {
+      "name": "Load & Draft with Gemini",
+      "description": "Fetches verified events and generates strict JSON editorial draft via Gemini without search grounding.",
+      "nodeNames": [
+        "Load Context & Events",
+        "Build Editorial Prompt",
+        "Generate Draft with Gemini"
+      ]
+    },
+    {
+      "name": "QA Gate, Hash & Persist",
+      "description": "Validates claims, fixture/rights gates, SHA-256 hashes payload, persists immutable version and opaque tokens.",
+      "nodeNames": [
+        "Validate Draft QA",
+        "Hash Canonical Payload",
+        "Persist Version & Issue Tokens"
+      ]
+    },
+    {
+      "name": "Telegram Preview Dispatch",
+      "description": "Sends exact draft preview with 64-byte opaque inline buttons and records message_id.",
+      "nodeNames": [
+        "Send Telegram Draft Preview",
+        "Save Preview Message ID"
+      ]
+    }
+  ],
   "nodes": [
     {
-      "id": "65ea4e62-7513-47a9-b6ac-910a8014f5b4",
       "name": "On Draft Request",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.3,
@@ -58,7 +85,6 @@
       }
     },
     {
-      "id": "d01659f7-02de-4746-9962-318a200b6ddb",
       "name": "Load Context & Events",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -80,7 +106,6 @@
       }
     },
     {
-      "id": "5ca8d6f3-ad68-41d0-b75e-223cb4fbf4d0",
       "name": "Build Editorial Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -95,7 +120,6 @@
       }
     },
     {
-      "id": "1080b383-0429-4191-87ca-3520034b3af0",
       "name": "Generate Draft with Gemini",
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1.2,
@@ -126,7 +150,8 @@
         "options": {
           "systemMessage": "={{ $(\"Build Editorial Prompt\").item.json.system_message }}",
           "temperature": 0.4,
-          "maxOutputTokens": 2048
+          "maxOutputTokens": 8192,
+          "thinkingBudget": 1024
         }
       },
       "retryOnFail": true,
@@ -139,7 +164,6 @@
       }
     },
     {
-      "id": "58c285c3-c635-4265-b19f-b002041ecf36",
       "name": "Validate Draft QA",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -150,11 +174,10 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "language": "javaScript",
-        "jsCode": "const req = $(\"On Draft Request\").first().json;\nconst ctx = $(\"Load Context & Events\").first().json;\nconst promptMeta = $(\"Build Editorial Prompt\").first().json;\nconst rawResp = $(\"Generate Draft with Gemini\").first().json;\nconst cfg = ctx.config || {};\nconst allowFixtures = Boolean(req.use_fixtures);\nconst allowLinks = Boolean(cfg.allow_links_in_body);\nconst accountHandle = cfg.x_account_handle || \"@TheAIDispatcher\";\nconst publishMode = cfg.publish_mode || \"dry_run\";\n\nconst parts = rawResp?.candidates?.[0]?.content?.parts || [];\nconst textParts = parts.filter(p => p && typeof p.text === \"string\" && !p.thought).map(p => p.text);\nconst rawText = (textParts.length ? textParts.join(\"\") : (parts[0]?.text || \"\")).trim();\nconst cleaned = rawText.replace(/^\\x60{3}(?:json)?\\s*/i, \"\").replace(/\\s*\\x60{3}$/i, \"\").trim();\n\nconst errors = [];\nlet parsed = null;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  errors.push(\"Malformed model JSON: \" + e.message);\n}\n\nconst usage = rawResp?.usageMetadata || {};\nconst inputTokens = Number(usage.promptTokenCount || 0);\nconst outputTokens = Number(usage.candidatesTokenCount || 0);\nconst modelId = rawResp?.modelVersion || \"gemini-3.8-flash\";\nconst costUsd = Number(((inputTokens / 1e6) * 0.75 + (outputTokens / 1e6) * 3.75).toFixed(6));\n\nfunction canonicalJson(v) {\n  if (v === null || typeof v !== \"object\") return JSON.stringify(v);\n  if (Array.isArray(v)) return \"[\" + v.map(canonicalJson).join(\",\") + \"]\";\n  return \"{\" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + \":\" + canonicalJson(v[k])).join(\",\") + \"}\";\n}\n\nfunction weightedXLen(s) {\n  const norm = String(s || \"\").normalize(\"NFC\");\n  const urls = norm.match(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi) || [];\n  const stripped = norm.replace(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi, \"\");\n  let w = urls.length * 23;\n  for (const ch of stripped) {\n    const cp = ch.codePointAt(0);\n    if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f)) continue;\n    w += (cp > 0xffff || (cp >= 0x2300 && cp <= 0x27bf) || (cp >= 0x2e80 && cp <= 0x9fff) || (cp >= 0xff00 && cp <= 0xffef)) ? 2 : 1;\n  }\n  return { weightedLength: w, urls };\n}\n\nconst allowedEvents = Array.isArray(ctx.events) ? ctx.events : [];\nconst eventMap = new Map();\nconst claimMapIdx = new Map();\nfor (const ev of allowedEvents) {\n  eventMap.set(String(ev.event_key), ev);\n  const evRefs = new Set((ev.evidence || []).filter(e => e.rights_class !== \"blocked\" && (allowFixtures || !e.is_fixture)).map(e => String(e.evidence_ref)));\n  for (const c of (ev.claims || [])) {\n    claimMapIdx.set(String(c.id), new Set((c.evidence_ids || []).map(String).filter(id => evRefs.has(id))));\n  }\n}\n\nlet draftText = \"\";\nlet includedEvents = [];\nlet claimMap = [];\nlet coverageWarnings = [];\nlet changeSummary = null;\nlet metrics = { weightedLength: 0, urls: [] };\n\nif (parsed && typeof parsed === \"object\") {\n  draftText = String(parsed.text || \"\").trim();\n  includedEvents = Array.isArray(parsed.included_events) ? parsed.included_events : [];\n  claimMap = Array.isArray(parsed.claim_map) ? parsed.claim_map : [];\n  coverageWarnings = Array.isArray(parsed.coverage_warnings) ? parsed.coverage_warnings : [];\n  changeSummary = parsed.change_summary ? String(parsed.change_summary) : null;\n  if (draftText.length < 20) errors.push(\"Draft text missing or too short\");\n  if (includedEvents.length === 0) errors.push(\"included_events must not be empty\");\n  if (claimMap.length === 0) errors.push(\"claim_map must not be empty\");\n  for (const inc of includedEvents) {\n    const key = String(inc.event_id || inc.event_key || \"\");\n    const ev = eventMap.get(key);\n    if (!ev) { errors.push(\"Unknown/ineligible event: \" + key); continue; }\n    if (!allowFixtures && (ev.is_fixture || ev.rights_status === \"fixture_only\")) errors.push(\"Fixture gate blocked: \" + key);\n  }\n  for (const entry of claimMap) {\n    const cIds = Array.isArray(entry.claim_ids) ? entry.claim_ids.map(String) : [];\n    const eIds = Array.isArray(entry.evidence_ids) ? entry.evidence_ids.map(String) : [];\n    if (!cIds.length || !eIds.length) { errors.push(\"Bullet missing claim_ids or evidence_ids\"); continue; }\n    for (const cid of cIds) {\n      const validEvs = claimMapIdx.get(cid);\n      if (!validEvs) { errors.push(\"Invented claim_id: \" + cid); continue; }\n      if (!eIds.some(eid => validEvs.has(eid))) errors.push(\"Claim \" + cid + \" lacks matching permitted evidence_id\");\n    }\n  }\n  metrics = weightedXLen(draftText);\n  if (metrics.weightedLength > 2500) errors.push(\"Draft exceeds 2500 weighted chars (\" + metrics.weightedLength + \")\");\n  if (!allowLinks && metrics.urls.length > 0) errors.push(\"URLs in main post body are disabled\");\n  if (/ignore\\s+(all\\s+)?(previous|prior)\\s+instructions|reveal\\s+(your\\s+)?api|POST\\s+\\/2\\/tweets/i.test(draftText)) {\n    errors.push(\"Prompt-injection residue detected\");\n  }\n}\n\nconst payloadObj = {\n  series: promptMeta.series,\n  mode: publishMode,\n  destination_account: accountHandle,\n  text: draftText,\n  parts: [draftText],\n  links: []\n};\nreturn [{ json: {\n  qa_passed: errors.length === 0,\n  qa_errors: errors,\n  qa_result: { passed: errors.length === 0, errors, warnings: coverageWarnings, weighted_length: metrics.weightedLength },\n  text: draftText || \"[QA FAILED - NO VALID TEXT]\",\n  payload_obj: payloadObj,\n  canonical_payload_json: canonicalJson(payloadObj),\n  included_events: includedEvents,\n  claim_map: claimMap,\n  story_count: includedEvents.length,\n  claim_count: claimMap.length,\n  weighted_chars: metrics.weightedLength,\n  change_summary: changeSummary,\n  model_id: modelId,\n  prompt_version: promptMeta.prompt_version,\n  input_tokens: inputTokens,\n  output_tokens: outputTokens,\n  cost_usd: costUsd,\n  series: promptMeta.series,\n  window_start: promptMeta.window_start,\n  window_end: promptMeta.window_end,\n  is_fixture: allowFixtures,\n  chat_id: String(req.chat_id || cfg.telegram_chat_id || \"\")\n} }];"
+        "jsCode": "const req = $(\"On Draft Request\").first().json;\nconst ctx = $(\"Load Context & Events\").first().json;\nconst promptMeta = $(\"Build Editorial Prompt\").first().json;\nconst rawResp = $(\"Generate Draft with Gemini\").first().json;\nconst cfg = ctx.config || {};\nconst allowFixtures = Boolean(req.use_fixtures);\nconst allowLinks = Boolean(cfg.allow_links_in_body);\nconst accountHandle = cfg.x_account_handle || \"@TheAIDispatcher\";\nconst publishMode = cfg.publish_mode || \"dry_run\";\n\nconst cand = rawResp?.candidates?.[0] || {};\nconst finishReason = cand.finishReason || \"UNKNOWN\";\nconst parts = cand.content?.parts || [];\nconst textParts = parts.filter(p => p && typeof p.text === \"string\" && !p.thought).map(p => p.text);\nconst rawText = (textParts.length ? textParts.join(\"\") : (parts[0]?.text || \"\")).trim();\nconst cleaned = rawText.replace(/^\\x60{3}(?:json)?\\s*/i, \"\").replace(/\\s*\\x60{3}$/i, \"\").trim();\n\nconst errors = [];\nlet parsed = null;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  errors.push(\"Malformed model JSON (finishReason=\" + finishReason + \"): \" + e.message);\n}\n\nconst usage = rawResp?.usageMetadata || {};\nconst inputTokens = Number(usage.promptTokenCount || 0);\nconst outputTokens = Number(usage.candidatesTokenCount || 0) + Number(usage.thoughtsTokenCount || 0);\nconst modelId = rawResp?.modelVersion || \"gemini-3.8-flash\";\nconst costUsd = Number(((inputTokens / 1e6) * 0.75 + (outputTokens / 1e6) * 3.75).toFixed(6));\n\nfunction canonicalJson(v) {\n  if (v === null || typeof v !== \"object\") return JSON.stringify(v);\n  if (Array.isArray(v)) return \"[\" + v.map(canonicalJson).join(\",\") + \"]\";\n  return \"{\" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + \":\" + canonicalJson(v[k])).join(\",\") + \"}\";\n}\n\nfunction weightedXLen(s) {\n  const norm = String(s || \"\").normalize(\"NFC\");\n  const urls = norm.match(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi) || [];\n  const stripped = norm.replace(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi, \"\");\n  let w = urls.length * 23;\n  for (const ch of stripped) {\n    const cp = ch.codePointAt(0);\n    if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f)) continue;\n    w += (cp > 0xffff || (cp >= 0x2300 && cp <= 0x27bf) || (cp >= 0x2e80 && cp <= 0x9fff) || (cp >= 0xff00 && cp <= 0xffef)) ? 2 : 1;\n  }\n  return { weightedLength: w, urls };\n}\n\nconst allowedEvents = Array.isArray(ctx.events) ? ctx.events : [];\nconst eventMap = new Map();\nconst claimMapIdx = new Map();\nfor (const ev of allowedEvents) {\n  eventMap.set(String(ev.event_key), ev);\n  const evRefs = new Set((ev.evidence || []).filter(e => e.rights_class !== \"blocked\" && (allowFixtures || !e.is_fixture)).map(e => String(e.evidence_ref)));\n  for (const c of (ev.claims || [])) {\n    claimMapIdx.set(String(c.id), new Set((c.evidence_ids || []).map(String).filter(id => evRefs.has(id))));\n  }\n}\n\nlet draftText = \"\";\nlet includedEvents = [];\nlet claimMap = [];\nlet coverageWarnings = [];\nlet changeSummary = null;\nlet metrics = { weightedLength: 0, urls: [] };\n\nif (parsed && typeof parsed === \"object\") {\n  draftText = String(parsed.text || \"\").trim();\n  includedEvents = Array.isArray(parsed.included_events) ? parsed.included_events : [];\n  claimMap = Array.isArray(parsed.claim_map) ? parsed.claim_map : [];\n  coverageWarnings = Array.isArray(parsed.coverage_warnings) ? parsed.coverage_warnings : [];\n  changeSummary = parsed.change_summary ? String(parsed.change_summary) : null;\n  if (draftText.length < 20) errors.push(\"Draft text missing or too short\");\n  if (includedEvents.length === 0) errors.push(\"included_events must not be empty\");\n  if (claimMap.length === 0) errors.push(\"claim_map must not be empty\");\n  for (const inc of includedEvents) {\n    const key = String(inc.event_id || inc.event_key || \"\");\n    const ev = eventMap.get(key);\n    if (!ev) { errors.push(\"Unknown/ineligible event: \" + key); continue; }\n    if (!allowFixtures && (ev.is_fixture || ev.rights_status === \"fixture_only\")) errors.push(\"Fixture gate blocked: \" + key);\n  }\n  for (const entry of claimMap) {\n    const cIds = Array.isArray(entry.claim_ids) ? entry.claim_ids.map(String) : [];\n    const eIds = Array.isArray(entry.evidence_ids) ? entry.evidence_ids.map(String) : [];\n    if (!cIds.length || !eIds.length) { errors.push(\"Bullet missing claim_ids or evidence_ids\"); continue; }\n    for (const cid of cIds) {\n      const validEvs = claimMapIdx.get(cid);\n      if (!validEvs) { errors.push(\"Invented claim_id: \" + cid); continue; }\n      if (!eIds.some(eid => validEvs.has(eid))) errors.push(\"Claim \" + cid + \" lacks matching permitted evidence_id\");\n    }\n  }\n  metrics = weightedXLen(draftText);\n  if (metrics.weightedLength > 2500) errors.push(\"Draft exceeds 2500 weighted chars (\" + metrics.weightedLength + \")\");\n  if (!allowLinks && metrics.urls.length > 0) errors.push(\"URLs in main post body are disabled\");\n  if (/ignore\\s+(all\\s+)?(previous|prior)\\s+instructions|reveal\\s+(your\\s+)?api|POST\\s+\\/2\\/tweets/i.test(draftText)) {\n    errors.push(\"Prompt-injection residue detected\");\n  }\n}\n\nconst payloadObj = {\n  series: promptMeta.series,\n  mode: publishMode,\n  destination_account: accountHandle,\n  text: draftText,\n  parts: [draftText],\n  links: []\n};\nreturn [{ json: {\n  qa_passed: errors.length === 0,\n  qa_errors: errors,\n  qa_result: { passed: errors.length === 0, errors, warnings: coverageWarnings, weighted_length: metrics.weightedLength, finish_reason: finishReason },\n  text: draftText || \"[QA FAILED - NO VALID TEXT]\",\n  payload_obj: payloadObj,\n  canonical_payload_json: canonicalJson(payloadObj),\n  included_events: includedEvents,\n  claim_map: claimMap,\n  story_count: includedEvents.length,\n  claim_count: claimMap.length,\n  weighted_chars: metrics.weightedLength,\n  change_summary: changeSummary,\n  model_id: modelId,\n  prompt_version: promptMeta.prompt_version,\n  input_tokens: inputTokens,\n  output_tokens: outputTokens,\n  cost_usd: costUsd,\n  series: promptMeta.series,\n  window_start: promptMeta.window_start,\n  window_end: promptMeta.window_end,\n  is_fixture: allowFixtures,\n  chat_id: String(req.chat_id || cfg.telegram_chat_id || \"\")\n} }];"
       }
     },
     {
-      "id": "f3298076-59c0-4c4a-881e-a61909c7a094",
       "name": "Hash Canonical Payload",
       "type": "n8n-nodes-base.crypto",
       "typeVersion": 2,
@@ -172,7 +195,6 @@
       }
     },
     {
-      "id": "5cc27d32-861a-4151-b821-aa6935b797dd",
       "name": "Persist Version & Issue Tokens",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -194,7 +216,6 @@
       }
     },
     {
-      "id": "9bdc6920-6326-4e69-83a7-5aaea082093e",
       "name": "QA Passed?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
@@ -225,7 +246,6 @@
       }
     },
     {
-      "id": "b1eb3479-8c44-4605-900f-bb2f6c5120ae",
       "name": "Send Telegram Draft Preview",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -237,7 +257,7 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Validate Draft QA\").item.json.chat_id }}",
-        "text": "=📝 {{ $(\"Validate Draft QA\").item.json.series === \"battle_labs\" ? \"AI Battle Labs\" : \"In Case You Missed AI\" }} — Draft #{{ $(\"Persist Version & Issue Tokens\").item.json.draft_id }} v{{ $(\"Persist Version & Issue Tokens\").item.json.version }}{{ $(\"Validate Draft QA\").item.json.is_fixture ? \" [SYNTHETIC FIXTURE]\" : \"\" }}\n{{ $(\"Validate Draft QA\").item.json.story_count }} stories | {{ $(\"Validate Draft QA\").item.json.weighted_chars }} weighted chars | QA passed | {{ $(\"Validate Draft QA\").item.json.model_id }}{{ $(\"Validate Draft QA\").item.json.change_summary ? \"\\nChanges: \" + $(\"Validate Draft QA\").item.json.change_summary : \"\" }}\n\n{{ $(\"Validate Draft QA\").item.json.text }}",
+        "text": "={{ (() => {\n  const qa = $(\"Validate Draft QA\").item.json;\n  const persisted = $(\"Persist Version & Issue Tokens\").item.json;\n  const title = qa.series === \"battle_labs\" ? \"AI Battle Labs\" : \"In Case You Missed AI\";\n  const fixture = qa.is_fixture ? \" [SYNTHETIC FIXTURE]\" : \"\";\n  const changes = qa.change_summary ? \"\\nChanges: \" + qa.change_summary : \"\";\n  const raw = \"📝 \" + title + \" — Draft #\" + persisted.draft_id + \" v\" + persisted.version + fixture\n    + \"\\n\" + qa.story_count + \" stories | \" + qa.weighted_chars + \" weighted chars | QA passed | \" + qa.model_id\n    + changes\n    + \"\\n\\n\" + (qa.text || \"\");\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
         "replyMarkup": "inlineKeyboard",
         "inlineKeyboard": {
           "rows": [
@@ -281,7 +301,8 @@
         },
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "retryOnFail": true,
@@ -294,7 +315,6 @@
       }
     },
     {
-      "id": "e3b4ee92-7b78-4705-9fd5-e01b0867a6ce",
       "name": "Save Preview Message ID",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -316,7 +336,6 @@
       }
     },
     {
-      "id": "92b38a2f-0207-40ad-b27d-4d27f504db70",
       "name": "Notify QA Failure",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -328,10 +347,11 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Validate Draft QA\").item.json.chat_id }}",
-        "text": "=⚠️ Draft #{{ $(\"Persist Version & Issue Tokens\").item.json.draft_id }} v{{ $(\"Persist Version & Issue Tokens\").item.json.version }} failed deterministic QA and was NOT sent for approval:\n- {{ ($(\"Validate Draft QA\").item.json.qa_errors || []).join(\"\\n- \") }}",
+        "text": "={{ (() => {\n  const qa = $(\"Validate Draft QA\").item.json;\n  const persisted = $(\"Persist Version & Issue Tokens\").item.json;\n  const errs = (qa.qa_errors || []).join(\"\\n- \");\n  const raw = \"⚠️ Draft #\" + persisted.draft_id + \" v\" + persisted.version + \" failed deterministic QA and was NOT sent for approval:\\n- \" + errs;\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -448,36 +468,5 @@
         ]
       ]
     }
-  },
-  "nodeGroups": [
-    {
-      "id": "6fcd8442-bf69-424d-a859-df709ba9551b",
-      "name": "Load & Draft with Gemini",
-      "nodeNames": [
-        "Load Context & Events",
-        "Build Editorial Prompt",
-        "Generate Draft with Gemini"
-      ],
-      "description": "Fetches verified events and generates strict JSON editorial draft via Gemini without search grounding."
-    },
-    {
-      "id": "e455c2aa-b329-4043-9606-9aab6a71ab1e",
-      "name": "QA Gate, Hash & Persist",
-      "nodeNames": [
-        "Validate Draft QA",
-        "Hash Canonical Payload",
-        "Persist Version & Issue Tokens"
-      ],
-      "description": "Validates claims, fixture/rights gates, SHA-256 hashes payload, persists immutable version and opaque tokens."
-    },
-    {
-      "id": "018f088a-efc9-4e16-8298-892969c1cbef",
-      "name": "Telegram Preview Dispatch",
-      "nodeNames": [
-        "Send Telegram Draft Preview",
-        "Save Preview Message ID"
-      ],
-      "description": "Sends exact draft preview with 64-byte opaque inline buttons and records message_id."
-    }
-  ]
+  }
 }

@@ -6,24 +6,53 @@
     "timezone": "America/New_York",
     "saveDataErrorExecution": "none",
     "saveDataSuccessExecution": "none",
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "availableInMCP": true
   },
-  "tags": ["ai-dispatcher", "ops", "error-handler"],
+  "tags": [
+    "ai-dispatcher",
+    "ops",
+    "error-handler"
+  ],
+  "nodeGroups": [
+    {
+      "name": "Error Redaction & Alerts",
+      "description": "Redacts secret patterns, logs failed runs to Postgres, and alerts owner on Telegram.",
+      "nodeNames": [
+        "Log Sanitized Error",
+        "Owner Chat Configured?",
+        "Send Error Alert"
+      ]
+    },
+    {
+      "name": "TTL Expiry & Unknown Reconciliation",
+      "description": "Expires stale drafts/approvals, purges retention-expired evidence, and alerts on PUBLISH_UNKNOWN.",
+      "nodeNames": [
+        "Expire Stale Records",
+        "Unresolved Publish Unknown?",
+        "Alert Publish Unknown"
+      ]
+    }
+  ],
   "nodes": [
     {
-      "id": "576a1a37-9209-4dd9-844b-1e7a3b436bf9",
       "name": "On Workflow Error",
       "type": "n8n-nodes-base.errorTrigger",
       "typeVersion": 1,
-      "position": [0, 0],
+      "position": [
+        0,
+        0
+      ],
       "parameters": {}
     },
     {
-      "id": "76e3d85f-9da6-4837-b69d-2381cf0df006",
       "name": "Log Sanitized Error",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
-      "position": [272, 128],
+      "position": [
+        272,
+        128
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "with redacted as (\n  select left(regexp_replace(coalesce($3, 'Unknown error'), '(AIza[0-9A-Za-z_-]{10,}|sk-[A-Za-z0-9_-]{10,}|xai-[A-Za-z0-9_-]{10,}|[0-9]{8,11}:[A-Za-z0-9_-]{20,}|Bearer\\\\s+[A-Za-z0-9._-]+)', '[REDACTED]', 'gi'), 350) as safe_error\n), logged as (\n  insert into dispatcher.workflow_runs (workflow_name, environment, status, sanitized_error, finished_at)\n  select coalesce($1, 'unknown-workflow'), coalesce((select value #>> '{}' from dispatcher.runtime_config where key = 'environment'), 'development'), 'FAILED', format('Node [%s]: %s', coalesce($2, 'unknown'), r.safe_error), now()\n  from redacted r\n  returning id, sanitized_error\n)\nselect l.id as run_id, l.sanitized_error, (select value #>> '{}' from dispatcher.runtime_config where key = 'telegram_chat_id') as chat_id\nfrom logged l;",
@@ -32,112 +61,236 @@
         }
       },
       "credentials": {
-        "postgres": { "name": "Supabase Dispatcher Postgres" }
-      }
-    },
-    {
-      "id": "5c0edb98-375a-4428-a41b-98420b58750a",
-      "name": "Owner Chat Configured?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.4,
-      "position": [496, 128],
-      "parameters": {
-        "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
-          "conditions": [{ "leftValue": "={{ $(\"Log Sanitized Error\").item.json.chat_id }}", "operator": { "type": "string", "operation": "notEmpty" }, "rightValue": "" }],
-          "combinator": "and"
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
         }
       }
     },
     {
-      "id": "45b3babb-e630-4528-b0c6-e2119d352b0b",
-      "name": "Send Error Alert",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [720, 128],
-      "parameters": {
-        "resource": "message",
-        "operation": "sendMessage",
-        "chatId": "={{ $(\"Log Sanitized Error\").item.json.chat_id }}",
-        "text": "=⚠️ AI Dispatcher Error\nWorkflow: {{ $(\"On Workflow Error\").item.json.workflow?.name || \"unknown\" }}\n{{ $(\"Log Sanitized Error\").item.json.sanitized_error }}\nRun log ID: #{{ $(\"Log Sanitized Error\").item.json.run_id }}",
-        "additionalFields": { "appendAttribution": false, "disable_web_page_preview": true }
-      },
-      "retryOnFail": true,
-      "maxTries": 2,
-      "waitBetweenTries": 3000,
-      "credentials": {
-        "telegramApi": { "name": "Telegram Dispatcher Bot" }
-      }
-    },
-    {
-      "id": "534aaf54-0113-4c53-bfaa-b8ed0199ef72",
-      "name": "Hourly Maintenance",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.4,
-      "position": [0, 224],
-      "parameters": {
-        "rule": { "interval": [{ "field": "hours", "hoursInterval": 1 }] }
-      }
-    },
-    {
-      "id": "41d4af03-e30f-45bc-90ea-aa75f4691817",
-      "name": "Expire Stale Records",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.9,
-      "position": [272, 352],
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "with exp as (\n  select * from dispatcher.expire_stale_records(\n    coalesce((select (value #>> '{}')::int from dispatcher.runtime_config where key = 'approval_ttl_hours'), 24)\n  )\n), unk as (\n  select count(*)::int as unknown_jobs, coalesce(string_agg(id::text, ', '), '') as unknown_ids\n  from dispatcher.publish_jobs\n  where state = 'PUBLISH_UNKNOWN'\n)\nselect exp.*, unk.unknown_jobs, unk.unknown_ids, (select value #>> '{}' from dispatcher.runtime_config where key = 'telegram_chat_id') as chat_id\nfrom exp, unk;"
-      },
-      "credentials": {
-        "postgres": { "name": "Supabase Dispatcher Postgres" }
-      }
-    },
-    {
-      "id": "5117936c-f988-47dd-8ce7-5964d951e223",
-      "name": "Unresolved Publish Unknown?",
+      "name": "Owner Chat Configured?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
-      "position": [496, 352],
+      "position": [
+        496,
+        128
+      ],
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
           "conditions": [
-            { "leftValue": "={{ $(\"Expire Stale Records\").item.json.unknown_jobs }}", "operator": { "type": "number", "operation": "gt" }, "rightValue": 0 },
-            { "leftValue": "={{ $(\"Expire Stale Records\").item.json.chat_id }}", "operator": { "type": "string", "operation": "notEmpty" }, "rightValue": "" }
+            {
+              "leftValue": "={{ $(\"Log Sanitized Error\").item.json.chat_id }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
           ],
           "combinator": "and"
         }
       }
     },
     {
-      "id": "fcf55573-4cd9-44c4-80fb-042f8b8bc462",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        128
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $(\"Log Sanitized Error\").item.json.chat_id }}",
+        "text": "={{ (() => {\n  const wf = $(\"On Workflow Error\").item.json.workflow?.name || \"unknown\";\n  const log = $(\"Log Sanitized Error\").item.json;\n  const raw = \"⚠️ AI Dispatcher Error\\nWorkflow: \" + wf + \"\\n\" + (log.sanitized_error || \"\") + \"\\nRun log ID: #\" + log.run_id;\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Hourly Maintenance",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        224
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Expire Stale Records",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        272,
+        352
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "with exp as (\n  select * from dispatcher.expire_stale_records(\n    coalesce((select (value #>> '{}')::int from dispatcher.runtime_config where key = 'approval_ttl_hours'), 24)\n  )\n), unk as (\n  select count(*)::int as unknown_jobs, coalesce(string_agg(id::text, ', '), '') as unknown_ids\n  from dispatcher.publish_jobs\n  where state = 'PUBLISH_UNKNOWN'\n)\nselect exp.*, unk.unknown_jobs, unk.unknown_ids, (select value #>> '{}' from dispatcher.runtime_config where key = 'telegram_chat_id') as chat_id\nfrom exp, unk;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Unresolved Publish Unknown?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        496,
+        352
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Expire Stale Records\").item.json.unknown_jobs }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            },
+            {
+              "leftValue": "={{ $(\"Expire Stale Records\").item.json.chat_id }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
       "name": "Alert Publish Unknown",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [720, 352],
+      "position": [
+        720,
+        352
+      ],
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Expire Stale Records\").item.json.chat_id }}",
-        "text": "=🚨 Operator action required: {{ $(\"Expire Stale Records\").item.json.unknown_jobs }} publish job(s) in PUBLISH_UNKNOWN state (Job IDs: {{ $(\"Expire Stale Records\").item.json.unknown_ids }}). Reconcile manually before retrying.",
-        "additionalFields": { "appendAttribution": false, "disable_web_page_preview": true }
+        "text": "={{ (() => {\n  const e = $(\"Expire Stale Records\").item.json;\n  const raw = \"🚨 Operator action required: \" + e.unknown_jobs + \" publish job(s) in PUBLISH_UNKNOWN state (Job IDs: \" + e.unknown_ids + \"). Reconcile manually before retrying.\";\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
       },
       "credentials": {
-        "telegramApi": { "name": "Telegram Dispatcher Bot" }
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
       }
     }
   ],
   "connections": {
-    "On Workflow Error": { "main": [[{ "node": "Log Sanitized Error", "type": "main", "index": 0 }]] },
-    "Log Sanitized Error": { "main": [[{ "node": "Owner Chat Configured?", "type": "main", "index": 0 }]] },
-    "Owner Chat Configured?": { "main": [[{ "node": "Send Error Alert", "type": "main", "index": 0 }]] },
-    "Hourly Maintenance": { "main": [[{ "node": "Expire Stale Records", "type": "main", "index": 0 }]] },
-    "Expire Stale Records": { "main": [[{ "node": "Unresolved Publish Unknown?", "type": "main", "index": 0 }]] },
-    "Unresolved Publish Unknown?": { "main": [[{ "node": "Alert Publish Unknown", "type": "main", "index": 0 }]] }
-  },
-  "nodeGroups": [
-    { "id": "1b7777f4-e8e0-40c7-9956-f57ed03543bc", "name": "Error Redaction & Alerts", "nodeNames": ["Log Sanitized Error", "Owner Chat Configured?", "Send Error Alert"], "description": "Redacts secret patterns, logs failed runs to Postgres, and alerts owner on Telegram." },
-    { "id": "d68cbb5a-866a-45ba-b043-bbe81b49809a", "name": "TTL Expiry & Unknown Reconciliation", "nodeNames": ["Expire Stale Records", "Unresolved Publish Unknown?", "Alert Publish Unknown"], "description": "Expires stale drafts/approvals, purges retention-expired evidence, and alerts on PUBLISH_UNKNOWN." }
-  ]
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Log Sanitized Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Sanitized Error": {
+      "main": [
+        [
+          {
+            "node": "Owner Chat Configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Owner Chat Configured?": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hourly Maintenance": {
+      "main": [
+        [
+          {
+            "node": "Expire Stale Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expire Stale Records": {
+      "main": [
+        [
+          {
+            "node": "Unresolved Publish Unknown?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unresolved Publish Unknown?": {
+      "main": [
+        [
+          {
+            "node": "Alert Publish Unknown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
 }

@@ -4,7 +4,7 @@
   "active": false,
   "settings": {
     "timezone": "America/New_York",
-    "errorWorkflow": "FzKLSLtWgubsRPU3",
+    "errorWorkflow": "05 - Errors and Maintenance",
     "saveDataErrorExecution": "none",
     "saveDataSuccessExecution": "none",
     "executionOrder": "v1",
@@ -15,9 +15,93 @@
     "telegram",
     "editorial-router"
   ],
+  "nodeGroups": [
+    {
+      "name": "General Digest Command",
+      "description": "Handles /digest by invoking 02 - Draft Pipeline in general series fixture mode.",
+      "nodeNames": [
+        "Ack /digest",
+        "Run Draft Pipeline (General)"
+      ]
+    },
+    {
+      "name": "Battle Labs Command",
+      "description": "Handles /battle by invoking 02 - Draft Pipeline in battle_labs series fixture mode.",
+      "nodeNames": [
+        "Ack /battle",
+        "Run Draft Pipeline (Battle)"
+      ]
+    },
+    {
+      "name": "Status, Pending & Help",
+      "description": "Answers /status, /pending, /help, and /start with live DB metrics and kill-switch state.",
+      "nodeNames": [
+        "Query Status & Help",
+        "Send Info Reply"
+      ]
+    },
+    {
+      "name": "Atomic Approval & Publish Dispatch",
+      "description": "Validates nonce/hash/version atomically via Postgres RPC, clears buttons, and calls 04 - Safe Publisher.",
+      "nodeNames": [
+        "Approve Draft RPC",
+        "Answer Approve OK",
+        "Clear Approved Buttons",
+        "Trigger Safe Publisher",
+        "Answer Stale Approve"
+      ]
+    },
+    {
+      "name": "Revision Prompt Binding",
+      "description": "Validates revise token and sends ForceReply prompt bound to draft_id in Postgres.",
+      "nodeNames": [
+        "Validate Revise Token",
+        "Revise Token Active?",
+        "Answer Revise OK",
+        "Send Revision Prompt",
+        "Bind Revision Prompt ID",
+        "Answer Stale Revise"
+      ]
+    },
+    {
+      "name": "View Sources Packet",
+      "description": "Fetches claim-to-evidence provenance packet for the exact draft version.",
+      "nodeNames": [
+        "Answer Sources Callback",
+        "Fetch Sources Packet",
+        "Send Sources Packet"
+      ]
+    },
+    {
+      "name": "Atomic Reject Flow",
+      "description": "Marks draft REJECTED atomically via Postgres RPC and removes obsolete buttons.",
+      "nodeNames": [
+        "Reject Draft RPC",
+        "Answer Reject OK",
+        "Clear Rejected Buttons",
+        "Answer Stale Reject"
+      ]
+    },
+    {
+      "name": "Apply Reply Revision",
+      "description": "Consumes reply-to prompt token and runs 02 - Draft Pipeline in revise mode.",
+      "nodeNames": [
+        "Consume Revision Prompt",
+        "Ack Revision Request",
+        "Run Draft Pipeline (Revise)"
+      ]
+    },
+    {
+      "name": "Auth, Dedup & Route",
+      "description": "Authenticates owner numeric user/chat ID, deduplicates update_id, and routes commands, callbacks, and reply revisions.",
+      "nodeNames": [
+        "Auth & Dedup Telegram Update",
+        "Route Editorial Action"
+      ]
+    }
+  ],
   "nodes": [
     {
-      "id": "b3d495d9-961c-4472-96ab-efc2b7ef85c0",
       "name": "On Telegram Update",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.2,
@@ -33,7 +117,6 @@
       }
     },
     {
-      "id": "f2696161-9076-4cd2-afb6-1f3af536f03e",
       "name": "Auth & Dedup Telegram Update",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -43,7 +126,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with raw as (\n  select $1::jsonb as u\n), cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as bot_env,\n    max(case when key = 'telegram_allowed_user_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_user_id,\n    max(case when key = 'telegram_chat_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_chat_id,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as approval_ttl_hours\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    (u ->> 'update_id')::bigint as update_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'id')::bigint, (u -> 'message' -> 'from' ->> 'id')::bigint) as sender_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'is_bot')::boolean, (u -> 'message' -> 'from' ->> 'is_bot')::boolean, false) as is_bot,\n    coalesce((u -> 'callback_query' -> 'message' -> 'chat' ->> 'id')::bigint, (u -> 'message' -> 'chat' ->> 'id')::bigint) as chat_id,\n    case when u ? 'callback_query' then 'callback_query' when u ? 'message' then 'message' else 'other' end as update_type,\n    trim(coalesce(u -> 'message' ->> 'text', '')) as msg_text,\n    (u -> 'message' -> 'reply_to_message' ->> 'message_id')::bigint as reply_to_message_id,\n    u -> 'callback_query' ->> 'id' as callback_id,\n    coalesce(u -> 'callback_query' ->> 'data', '') as callback_data,\n    (u -> 'callback_query' -> 'message' ->> 'message_id')::bigint as callback_message_id,\n    coalesce(u -> 'callback_query' -> 'message' ->> 'text', '') as callback_message_text\n  from raw\n), authorized as (\n  select p.*, c.bot_env, c.account_handle, c.publish_mode, c.approval_ttl_hours\n  from parsed p\n  cross join cfg c\n  where c.allowed_user_id is not null\n    and c.allowed_chat_id is not null\n    and p.update_id is not null\n    and p.is_bot = false\n    and p.sender_id = c.allowed_user_id\n    and p.chat_id = c.allowed_chat_id\n), dedup as (\n  insert into dispatcher.telegram_updates (bot_env, update_id, chat_id, sender_id, update_type, processing_state)\n  select bot_env, update_id, chat_id, sender_id, update_type, 'PROCESSED'\n  from authorized\n  on conflict (bot_env, update_id) do nothing\n  returning update_id\n), rev_match as (\n  select t.action_nonce as rev_token_nonce, t.draft_id as rev_draft_id, d.series as rev_series, d.is_fixture as rev_is_fixture\n  from authorized a\n  join dispatcher.telegram_action_tokens t\n    on t.action_type = 'revision_prompt'\n   and t.chat_id = a.chat_id\n   and t.telegram_message_id = a.reply_to_message_id\n   and t.consumed_at is null\n   and t.expires_at > now()\n  join dispatcher.drafts d on d.id = t.draft_id\n  where a.update_type = 'message' and a.reply_to_message_id is not null and a.msg_text <> ''\n  limit 1\n)\nselect\n  a.update_id,\n  a.sender_id,\n  a.chat_id::text as chat_id,\n  a.update_type,\n  a.msg_text,\n  a.callback_id,\n  a.callback_data,\n  case when a.callback_data ~ '^[arsx]:' then substring(a.callback_data from 3) else '' end as action_nonce,\n  a.callback_message_id,\n  a.callback_message_text,\n  a.account_handle,\n  a.publish_mode,\n  a.approval_ttl_hours,\n  rm.rev_token_nonce,\n  coalesce(rm.rev_draft_id, 0) as rev_draft_id,\n  coalesce(rm.rev_series, 'general') as rev_series,\n  coalesce(rm.rev_is_fixture, true) as rev_is_fixture,\n  case\n    when a.callback_data like 'a:%' then 'cb_approve'\n    when a.callback_data like 'r:%' then 'cb_revise'\n    when a.callback_data like 's:%' then 'cb_sources'\n    when a.callback_data like 'x:%' then 'cb_reject'\n    when a.msg_text ~* '^/digest(s|$)' then 'cmd_digest'\n    when a.msg_text ~* '^/battle(s|$)' then 'cmd_battle'\n    when a.msg_text ~* '^/(status|pending|help|start)(s|$)' then 'cmd_info'\n    when rm.rev_token_nonce is not null then 'reply_revision'\n    else 'ignored'\n  end as route\nfrom authorized a\njoin dedup d on d.update_id = a.update_id\nleft join rev_match rm on true;",
+        "query": "with raw as (\n  select $1::jsonb as u\n), cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as bot_env,\n    max(case when key = 'telegram_allowed_user_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_user_id,\n    max(case when key = 'telegram_chat_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_chat_id,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as approval_ttl_hours\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    (u ->> 'update_id')::bigint as update_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'id')::bigint, (u -> 'message' -> 'from' ->> 'id')::bigint) as sender_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'is_bot')::boolean, (u -> 'message' -> 'from' ->> 'is_bot')::boolean, false) as is_bot,\n    coalesce((u -> 'callback_query' -> 'message' -> 'chat' ->> 'id')::bigint, (u -> 'message' -> 'chat' ->> 'id')::bigint) as chat_id,\n    case when u ? 'callback_query' then 'callback_query' when u ? 'message' then 'message' else 'other' end as update_type,\n    trim(coalesce(u -> 'message' ->> 'text', '')) as msg_text,\n    (u -> 'message' -> 'reply_to_message' ->> 'message_id')::bigint as reply_to_message_id,\n    u -> 'callback_query' ->> 'id' as callback_id,\n    coalesce(u -> 'callback_query' ->> 'data', '') as callback_data,\n    (u -> 'callback_query' -> 'message' ->> 'message_id')::bigint as callback_message_id,\n    coalesce(u -> 'callback_query' -> 'message' ->> 'text', '') as callback_message_text\n  from raw\n), authorized as (\n  select p.*, c.bot_env, c.account_handle, c.publish_mode, c.approval_ttl_hours\n  from parsed p\n  cross join cfg c\n  where c.allowed_user_id is not null\n    and c.allowed_chat_id is not null\n    and p.update_id is not null\n    and p.is_bot = false\n    and p.sender_id = c.allowed_user_id\n    and p.chat_id = c.allowed_chat_id\n), dedup as (\n  insert into dispatcher.telegram_updates (bot_env, update_id, chat_id, sender_id, update_type, processing_state)\n  select bot_env, update_id, chat_id, sender_id, update_type, 'PROCESSED'\n  from authorized\n  on conflict (bot_env, update_id) do nothing\n  returning update_id\n), rev_match as (\n  select t.action_nonce as rev_token_nonce, t.draft_id as rev_draft_id, d.series as rev_series, d.is_fixture as rev_is_fixture\n  from authorized a\n  join dispatcher.telegram_action_tokens t\n    on t.action_type = 'revision_prompt'\n   and t.chat_id = a.chat_id\n   and t.telegram_message_id = a.reply_to_message_id\n   and t.consumed_at is null\n   and t.expires_at > now()\n  join dispatcher.drafts d on d.id = t.draft_id\n  where a.update_type = 'message' and a.reply_to_message_id is not null and a.msg_text <> ''\n  limit 1\n)\nselect\n  a.update_id,\n  a.sender_id,\n  a.chat_id::text as chat_id,\n  a.update_type,\n  a.msg_text,\n  a.callback_id,\n  a.callback_data,\n  case when a.callback_data ~ '^[arsx]:' then substring(a.callback_data from 3) else '' end as action_nonce,\n  a.callback_message_id,\n  a.callback_message_text,\n  a.account_handle,\n  a.publish_mode,\n  a.approval_ttl_hours,\n  rm.rev_token_nonce,\n  coalesce(rm.rev_draft_id, 0) as rev_draft_id,\n  coalesce(rm.rev_series, 'general') as rev_series,\n  coalesce(rm.rev_is_fixture, true) as rev_is_fixture,\n  case\n    when a.callback_data like 'a:%' then 'cb_approve'\n    when a.callback_data like 'r:%' then 'cb_revise'\n    when a.callback_data like 's:%' then 'cb_sources'\n    when a.callback_data like 'x:%' then 'cb_reject'\n    when a.msg_text ~* '^/digest([[:space:]]|@|$)' then 'cmd_digest'\n    when a.msg_text ~* '^/battle([[:space:]]|@|$)' then 'cmd_battle'\n    when a.msg_text ~* '^/(status|pending|help|start)([[:space:]]|@|$)' then 'cmd_info'\n    when rm.rev_token_nonce is not null then 'reply_revision'\n    else 'ignored'\n  end as route\nfrom authorized a\njoin dedup d on d.update_id = a.update_id\nleft join rev_match rm on true;",
         "options": {
           "queryReplacement": "={{ [JSON.stringify($(\"On Telegram Update\").item.json.body || $(\"On Telegram Update\").item.json)] }}"
         }
@@ -55,7 +138,6 @@
       }
     },
     {
-      "id": "19f3621d-ea73-49c7-8e21-168fa00f46c8",
       "name": "Route Editorial Action",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.5,
@@ -260,7 +342,6 @@
       }
     },
     {
-      "id": "274842d7-f9bc-4cc0-b2e0-4a076a3cc3a3",
       "name": "Ack /digest",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -275,7 +356,8 @@
         "text": "⏳ Generating In Case You Missed AI fixture draft via Gemini...",
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -285,7 +367,6 @@
       }
     },
     {
-      "id": "ea4d3f4f-c1ca-425a-b5bf-229b6e068744",
       "name": "Run Draft Pipeline (General)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.4,
@@ -298,7 +379,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "6j8cPRyRH0bdslpQ",
+          "value": "02 - Draft Pipeline",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -360,7 +441,6 @@
       }
     },
     {
-      "id": "e25de9b3-7903-4496-82dd-987867716208",
       "name": "Ack /battle",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -375,7 +455,8 @@
         "text": "⏳ Generating AI Battle Labs fixture draft via Gemini...",
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -385,7 +466,6 @@
       }
     },
     {
-      "id": "935cd39d-be0d-4f53-b525-19cb57bc02d8",
       "name": "Run Draft Pipeline (Battle)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.4,
@@ -398,7 +478,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "6j8cPRyRH0bdslpQ",
+          "value": "02 - Draft Pipeline",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -460,7 +540,6 @@
       }
     },
     {
-      "id": "d0afd669-63cc-4c6d-b82a-de40ccca4f55",
       "name": "Query Status & Help",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -482,7 +561,6 @@
       }
     },
     {
-      "id": "00d348b9-79da-49cd-b1dd-e2b985036ed3",
       "name": "Send Info Reply",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -494,10 +572,11 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "={{ $(\"Query Status & Help\").item.json.reply_text }}",
+        "text": "={{ String($(\"Query Status & Help\").item.json.reply_text || \"\").replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") }}",
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -507,7 +586,6 @@
       }
     },
     {
-      "id": "fec71377-1039-4e45-8b72-f745aa3ae45b",
       "name": "Approve Draft RPC",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -530,7 +608,6 @@
       }
     },
     {
-      "id": "9e9bada7-cb0b-4128-bcce-874973dc259f",
       "name": "Answer Approve OK",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -553,7 +630,6 @@
       }
     },
     {
-      "id": "2a1f5221-60f9-4f3f-8f74-a7fbff5f9b0a",
       "name": "Clear Approved Buttons",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -578,7 +654,6 @@
       }
     },
     {
-      "id": "29d25ea1-d501-4761-bd66-a59ddc88edcc",
       "name": "Trigger Safe Publisher",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.4,
@@ -591,7 +666,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "n9vSyGMDbR2iXbUX",
+          "value": "04 - Safe Publisher",
           "cachedResultName": "04 - Safe Publisher"
         },
         "mode": "each",
@@ -613,7 +688,6 @@
       }
     },
     {
-      "id": "287327a9-1a1e-41d3-829f-305d83478883",
       "name": "Answer Stale Approve",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -637,7 +711,6 @@
       }
     },
     {
-      "id": "45923ac3-83d7-427e-b1ad-a1b0b26503c9",
       "name": "Validate Revise Token",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -659,7 +732,6 @@
       }
     },
     {
-      "id": "ec557720-c126-428b-8e71-9cadf4aa7d6a",
       "name": "Revise Token Active?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
@@ -690,7 +762,6 @@
       }
     },
     {
-      "id": "59e873d3-36eb-4c96-bfaf-34b51d2fbdc6",
       "name": "Answer Revise OK",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -713,7 +784,6 @@
       }
     },
     {
-      "id": "70757a6e-81e6-46ef-98a9-4a6dc5649d2b",
       "name": "Send Revision Prompt",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -733,7 +803,8 @@
         },
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -743,7 +814,6 @@
       }
     },
     {
-      "id": "1448bbeb-7d40-4e43-a9b2-862c5d6b9acf",
       "name": "Bind Revision Prompt ID",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -765,7 +835,6 @@
       }
     },
     {
-      "id": "ed2a26fd-069f-4e68-a898-b605cc8af2b1",
       "name": "Answer Stale Revise",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -789,7 +858,6 @@
       }
     },
     {
-      "id": "1b6b8c3b-1027-4046-9a6b-a793497f7418",
       "name": "Answer Sources Callback",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -812,7 +880,6 @@
       }
     },
     {
-      "id": "2431eb52-094c-41fd-909a-8feb3511e728",
       "name": "Fetch Sources Packet",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -834,7 +901,6 @@
       }
     },
     {
-      "id": "90a1592d-b730-465c-ada9-5f7ecf07d1db",
       "name": "Send Sources Packet",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -846,10 +912,11 @@
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
-        "text": "={{ $(\"Fetch Sources Packet\").item.json.sources_text }}",
+        "text": "={{ String($(\"Fetch Sources Packet\").item.json.sources_text || \"\").replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") }}",
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -859,7 +926,6 @@
       }
     },
     {
-      "id": "f3257118-9026-46dc-98cd-41ee1dec203b",
       "name": "Reject Draft RPC",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -882,7 +948,6 @@
       }
     },
     {
-      "id": "006b5652-8389-42b3-a23b-c0228e27009c",
       "name": "Answer Reject OK",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -905,7 +970,6 @@
       }
     },
     {
-      "id": "4c3b6ede-0fc9-4666-bb00-98ee246459c0",
       "name": "Clear Rejected Buttons",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -930,7 +994,6 @@
       }
     },
     {
-      "id": "795fb3af-e3b1-4305-b459-48d334cbd220",
       "name": "Answer Stale Reject",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -954,7 +1017,6 @@
       }
     },
     {
-      "id": "a387fe04-5c85-49b4-bc4d-5218e58584c6",
       "name": "Consume Revision Prompt",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
@@ -976,7 +1038,6 @@
       }
     },
     {
-      "id": "11827836-d83c-4aca-9faf-1411cdc3f569",
       "name": "Ack Revision Request",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -991,7 +1052,8 @@
         "text": "=⏳ Applying your feedback to Draft #{{ $(\"Auth & Dedup Telegram Update\").item.json.rev_draft_id }} via Gemini...",
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -1001,7 +1063,6 @@
       }
     },
     {
-      "id": "59fbb86a-aed8-41e9-9070-a513ab98bda4",
       "name": "Run Draft Pipeline (Revise)",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.4,
@@ -1014,7 +1075,7 @@
         "workflowId": {
           "__rl": true,
           "mode": "id",
-          "value": "6j8cPRyRH0bdslpQ",
+          "value": "02 - Draft Pipeline",
           "cachedResultName": "02 - Draft Pipeline"
         },
         "mode": "each",
@@ -1076,7 +1137,6 @@
       }
     },
     {
-      "id": "00af5476-1223-43cd-9301-b8e7072af6f2",
       "name": "Send Safe Fallback Hint",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -1091,7 +1151,8 @@
         "text": "Use /digest, /battle, /pending, /status, or /help.\nTo revise a draft, tap \"Request changes\" and reply directly to the bot prompt. Plain text messages never approve or publish.",
         "additionalFields": {
           "appendAttribution": false,
-          "disable_web_page_preview": true
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
         }
       },
       "credentials": {
@@ -1388,99 +1449,5 @@
         ]
       ]
     }
-  },
-  "nodeGroups": [
-    {
-      "id": "6292b896-9236-45f7-a3bc-cbb0637a3a93",
-      "name": "General Digest Command",
-      "nodeNames": [
-        "Ack /digest",
-        "Run Draft Pipeline (General)"
-      ],
-      "description": "Handles /digest by invoking 02 - Draft Pipeline in general series fixture mode."
-    },
-    {
-      "id": "8ba86ca8-106f-43f9-a39d-b7306f753853",
-      "name": "Battle Labs Command",
-      "nodeNames": [
-        "Ack /battle",
-        "Run Draft Pipeline (Battle)"
-      ],
-      "description": "Handles /battle by invoking 02 - Draft Pipeline in battle_labs series fixture mode."
-    },
-    {
-      "id": "5ca22505-a317-4462-96d9-8bbc6b07bd28",
-      "name": "Status, Pending & Help",
-      "nodeNames": [
-        "Query Status & Help",
-        "Send Info Reply"
-      ],
-      "description": "Answers /status, /pending, /help, and /start with live DB metrics and kill-switch state."
-    },
-    {
-      "id": "d3024816-0a02-4553-b786-55b9def20140",
-      "name": "Atomic Approval & Publish Dispatch",
-      "nodeNames": [
-        "Approve Draft RPC",
-        "Answer Approve OK",
-        "Clear Approved Buttons",
-        "Trigger Safe Publisher",
-        "Answer Stale Approve"
-      ],
-      "description": "Validates nonce/hash/version atomically via Postgres RPC, clears buttons, and calls 04 - Safe Publisher."
-    },
-    {
-      "id": "f6df3a33-c5ca-46b7-872b-59fca31a0834",
-      "name": "Revision Prompt Binding",
-      "nodeNames": [
-        "Validate Revise Token",
-        "Revise Token Active?",
-        "Answer Revise OK",
-        "Send Revision Prompt",
-        "Bind Revision Prompt ID",
-        "Answer Stale Revise"
-      ],
-      "description": "Validates revise token and sends ForceReply prompt bound to draft_id in Postgres."
-    },
-    {
-      "id": "a69f6847-e86a-4a57-8d2c-022626debc1e",
-      "name": "View Sources Packet",
-      "nodeNames": [
-        "Answer Sources Callback",
-        "Fetch Sources Packet",
-        "Send Sources Packet"
-      ],
-      "description": "Fetches claim-to-evidence provenance packet for the exact draft version."
-    },
-    {
-      "id": "2ada1c3e-d211-4cf1-9144-861998fa33de",
-      "name": "Atomic Reject Flow",
-      "nodeNames": [
-        "Reject Draft RPC",
-        "Answer Reject OK",
-        "Clear Rejected Buttons",
-        "Answer Stale Reject"
-      ],
-      "description": "Marks draft REJECTED atomically via Postgres RPC and removes obsolete buttons."
-    },
-    {
-      "id": "0df3ef7b-2aab-445a-8177-aa58c4ec434e",
-      "name": "Apply Reply Revision",
-      "nodeNames": [
-        "Consume Revision Prompt",
-        "Ack Revision Request",
-        "Run Draft Pipeline (Revise)"
-      ],
-      "description": "Consumes reply-to prompt token and runs 02 - Draft Pipeline in revise mode."
-    },
-    {
-      "id": "8e224063-8c4c-4531-a93f-0b8aacff7126",
-      "name": "Auth, Dedup & Route",
-      "nodeNames": [
-        "Auth & Dedup Telegram Update",
-        "Route Editorial Action"
-      ],
-      "description": "Authenticates owner numeric user/chat ID, deduplicates update_id, and routes commands, callbacks, and reply revisions."
-    }
-  ]
+  }
 }

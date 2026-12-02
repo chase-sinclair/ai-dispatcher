@@ -4,62 +4,120 @@
   "active": false,
   "settings": {
     "timezone": "America/New_York",
+    "errorWorkflow": "05 - Errors and Maintenance",
     "saveDataErrorExecution": "none",
     "saveDataSuccessExecution": "none",
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "availableInMCP": true
   },
-  "tags": ["ai-dispatcher", "publisher", "subworkflow"],
+  "tags": [
+    "ai-dispatcher",
+    "publisher",
+    "subworkflow"
+  ],
+  "nodeGroups": [
+    {
+      "name": "Dry Run Ledger & Receipt",
+      "description": "Records DRY_RUN_COMPLETE without X post ID and sends hash-verified Telegram receipt.",
+      "nodeNames": [
+        "Complete Dry Run Job",
+        "Send Dry Run Receipt"
+      ]
+    },
+    {
+      "name": "Fail-Closed Live Gate (M5)",
+      "description": "Blocks non-dry-run publishing until Milestone 5 explicit owner authorization.",
+      "nodeNames": [
+        "Block Live Publish Gate",
+        "Notify Live Gate Blocked"
+      ]
+    }
+  ],
   "nodes": [
     {
-      "id": "e77a0fb9-de55-45f4-9ed7-ac677dfcef61",
       "name": "When Called by Approval",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.3,
-      "position": [0, 0],
+      "position": [
+        0,
+        0
+      ],
       "parameters": {
         "inputSource": "workflowInputs",
         "workflowInputs": {
-          "values": [{ "name": "trigger_source", "type": "string" }]
+          "values": [
+            {
+              "name": "trigger_source",
+              "type": "string"
+            }
+          ]
         }
       }
     },
     {
-      "id": "249001e5-473f-49ed-99a6-8656daeef3d6",
       "name": "Claim Queued Job",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
-      "position": [224, 96],
+      "position": [
+        224,
+        96
+      ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as environment,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'dry_run' then (value #>> '{}')::boolean end), true) as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then (value #>> '{}')::boolean end), false) as publishing_enabled,\n    max(case when key = 'telegram_chat_id' then value #>> '{}' end) as chat_id\n  from dispatcher.runtime_config\n), claimed as (\n  select j.*\n  from cfg c,\n  lateral dispatcher.claim_publish_job(c.environment, c.account_handle, c.publishing_enabled, 300) j\n)\nselect\n  cl.id as job_id,\n  cl.draft_id,\n  cl.draft_version_id,\n  dv.version,\n  d.series,\n  d.is_fixture,\n  cl.account_id,\n  cl.mode,\n  cl.payload,\n  cl.payload_hash,\n  cl.idempotency_key,\n  cfg.dry_run,\n  cfg.publishing_enabled,\n  cfg.chat_id\nfrom claimed cl\njoin dispatcher.drafts d on d.id = cl.draft_id\njoin dispatcher.draft_versions dv on dv.id = cl.draft_version_id\ncross join cfg;"
+        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as environment,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end)::boolean, true) as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end)::boolean, false) as publishing_enabled,\n    max(case when key = 'telegram_chat_id' then value #>> '{}' end) as chat_id\n  from dispatcher.runtime_config\n), claimed as (\n  select j.*\n  from cfg c,\n  lateral dispatcher.claim_publish_job(c.environment, c.account_handle, c.publishing_enabled, 300) j\n)\nselect\n  cl.id as job_id,\n  cl.draft_id,\n  cl.draft_version_id,\n  dv.version,\n  d.series,\n  d.is_fixture,\n  cl.account_id,\n  cl.mode,\n  cl.payload,\n  cl.payload_hash,\n  cl.idempotency_key,\n  cfg.dry_run,\n  cfg.publishing_enabled,\n  cfg.chat_id\nfrom claimed cl\njoin dispatcher.drafts d on d.id = cl.draft_id\njoin dispatcher.draft_versions dv on dv.id = cl.draft_version_id\ncross join cfg;"
       },
       "credentials": {
-        "postgres": { "name": "Supabase Dispatcher Postgres" }
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
       }
     },
     {
-      "id": "ad517818-7104-46e3-a22b-63e9faa6a9ba",
       "name": "Dry Run Mode?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
-      "position": [448, 96],
+      "position": [
+        448,
+        96
+      ],
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "loose", "version": 2 },
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
           "conditions": [
-            { "leftValue": "={{ $(\"Claim Queued Job\").item.json.mode }}", "operator": { "type": "string", "operation": "equals" }, "rightValue": "dry_run" },
-            { "leftValue": "={{ $(\"Claim Queued Job\").item.json.dry_run }}", "operator": { "type": "boolean", "operation": "true" }, "rightValue": true }
+            {
+              "leftValue": "={{ $(\"Claim Queued Job\").item.json.mode }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "dry_run"
+            },
+            {
+              "leftValue": "={{ $(\"Claim Queued Job\").item.json.dry_run }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": true
+            }
           ],
           "combinator": "or"
         }
       }
     },
     {
-      "id": "3dd73091-a99f-4419-a850-bc8b28716c63",
       "name": "Complete Dry Run Job",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
-      "position": [720, 128],
+      "position": [
+        720,
+        128
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "select * from dispatcher.complete_publish_job(\n  $1::bigint,\n  'DRY_RUN_COMPLETE',\n  jsonb_build_array(jsonb_build_object('part_index', 0, 'content_hash', $2)),\n  null\n);",
@@ -68,35 +126,47 @@
         }
       },
       "credentials": {
-        "postgres": { "name": "Supabase Dispatcher Postgres" }
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
       }
     },
     {
-      "id": "fa6c7825-57b1-4933-9c2f-da6b9c050779",
       "name": "Send Dry Run Receipt",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [944, 128],
+      "position": [
+        944,
+        128
+      ],
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Claim Queued Job\").item.json.chat_id }}",
-        "text": "=✅ Dry run completed — Draft #{{ $(\"Claim Queued Job\").item.json.draft_id }} v{{ $(\"Claim Queued Job\").item.json.version }}\nSeries: {{ $(\"Claim Queued Job\").item.json.series }}\nAccount: {{ $(\"Claim Queued Job\").item.json.account_id }}\nMode: dry_run (NO X API write)\nJob ID: #{{ $(\"Claim Queued Job\").item.json.job_id }}\nHash: {{ $(\"Claim Queued Job\").item.json.payload_hash.slice(0, 12) }}",
-        "additionalFields": { "appendAttribution": false, "disable_web_page_preview": true }
+        "text": "={{ (() => {\n  const j = $(\"Claim Queued Job\").item.json;\n  const raw = \"✅ Dry run completed — Draft #\" + j.draft_id + \" v\" + j.version\n    + \"\\nSeries: \" + j.series\n    + \"\\nAccount: \" + j.account_id\n    + \"\\nMode: dry_run (NO X API write)\"\n    + \"\\nJob ID: #\" + j.job_id\n    + \"\\nHash: \" + String(j.payload_hash || \"\").slice(0, 12);\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
       },
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 3000,
       "credentials": {
-        "telegramApi": { "name": "Telegram Dispatcher Bot" }
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
       }
     },
     {
-      "id": "53ac640f-7e2c-41a4-96ed-9182631d3da9",
       "name": "Block Live Publish Gate",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
-      "position": [720, 320],
+      "position": [
+        720,
+        320
+      ],
       "parameters": {
         "operation": "executeQuery",
         "query": "select * from dispatcher.complete_publish_job(\n  $1::bigint,\n  'FAILED',\n  '[]'::jsonb,\n  'Live X publishing adapter is disabled until Milestone 5 explicit owner approval'\n);",
@@ -105,50 +175,120 @@
         }
       },
       "credentials": {
-        "postgres": { "name": "Supabase Dispatcher Postgres" }
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
       }
     },
     {
-      "id": "a994a43a-d7f6-48d0-b8b5-baffabdb2d04",
       "name": "Notify Live Gate Blocked",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [944, 320],
+      "position": [
+        944,
+        320
+      ],
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Claim Queued Job\").item.json.chat_id }}",
-        "text": "=🛑 Live publish blocked for Draft #{{ $(\"Claim Queued Job\").item.json.draft_id }} v{{ $(\"Claim Queued Job\").item.json.version }} (Job #{{ $(\"Claim Queued Job\").item.json.job_id }}). Live X API adapter is disabled until Milestone 5.",
-        "additionalFields": { "appendAttribution": false, "disable_web_page_preview": true }
+        "text": "={{ (() => {\n  const j = $(\"Claim Queued Job\").item.json;\n  const raw = \"🛑 Live publish blocked for Draft #\" + j.draft_id + \" v\" + j.version + \" (Job #\" + j.job_id + \"). Live X API adapter is disabled until Milestone 5.\";\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
       },
       "credentials": {
-        "telegramApi": { "name": "Telegram Dispatcher Bot" }
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
       }
     },
     {
-      "id": "af07d8de-b584-4a16-a4d9-d93440ea92f0",
       "name": "Manual Publish Poll",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [0, 192],
+      "position": [
+        0,
+        192
+      ],
       "parameters": {}
     }
   ],
   "connections": {
-    "When Called by Approval": { "main": [[{ "node": "Claim Queued Job", "type": "main", "index": 0 }]] },
-    "Claim Queued Job": { "main": [[{ "node": "Dry Run Mode?", "type": "main", "index": 0 }]] },
-    "Dry Run Mode?": {
+    "When Called by Approval": {
       "main": [
-        [{ "node": "Complete Dry Run Job", "type": "main", "index": 0 }],
-        [{ "node": "Block Live Publish Gate", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Claim Queued Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Complete Dry Run Job": { "main": [[{ "node": "Send Dry Run Receipt", "type": "main", "index": 0 }]] },
-    "Block Live Publish Gate": { "main": [[{ "node": "Notify Live Gate Blocked", "type": "main", "index": 0 }]] },
-    "Manual Publish Poll": { "main": [[{ "node": "Claim Queued Job", "type": "main", "index": 0 }]] }
-  },
-  "nodeGroups": [
-    { "id": "a2e9ac0f-ddb6-40e9-8ccd-7e96a089451b", "name": "Dry Run Ledger & Receipt", "nodeNames": ["Complete Dry Run Job", "Send Dry Run Receipt"], "description": "Records DRY_RUN_COMPLETE without X post ID and sends hash-verified Telegram receipt." },
-    { "id": "a6388fc9-ddc6-4058-862b-6249b53975f6", "name": "Fail-Closed Live Gate (M5)", "nodeNames": ["Block Live Publish Gate", "Notify Live Gate Blocked"], "description": "Blocks non-dry-run publishing until Milestone 5 explicit owner authorization." }
-  ]
+    "Claim Queued Job": {
+      "main": [
+        [
+          {
+            "node": "Dry Run Mode?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry Run Mode?": {
+      "main": [
+        [
+          {
+            "node": "Complete Dry Run Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Block Live Publish Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete Dry Run Job": {
+      "main": [
+        [
+          {
+            "node": "Send Dry Run Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Block Live Publish Gate": {
+      "main": [
+        [
+          {
+            "node": "Notify Live Gate Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Publish Poll": {
+      "main": [
+        [
+          {
+            "node": "Claim Queued Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
 }

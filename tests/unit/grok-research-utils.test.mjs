@@ -160,6 +160,7 @@ test('classifyNonXSource separates official primary, independent benchmarks, res
   assert.equal(wired.is_primary, false);
   const xLink = classifyNonXSource('https://x.com/sama/status/1234567890123456789');
   assert.equal(xLink.evidence_rights_tier, 'x_derived_restricted');
+  assert.equal(classifyNonXSource('https://example.org/unreviewed').evidence_rights_tier, 'blocked');
 });
 
 test('detectGenericLandingPage rejects stale generic product page claiming newer release (GLM-5.3 vs GLM-5.4)', () => {

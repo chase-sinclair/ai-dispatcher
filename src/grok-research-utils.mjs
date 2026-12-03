@@ -749,7 +749,7 @@ export function classifyNonXSource(rawUrl) {
   if (matchesSet(CREDIBLE_SECONDARY_HOSTS)) {
     return { source_credibility: 'credible_secondary_journalism', evidence_rights_tier: 'public_factual_secondary', is_primary: false };
   }
-  return { source_credibility: 'credible_secondary_journalism', evidence_rights_tier: 'public_factual_secondary', is_primary: false };
+  return { source_credibility: 'unverified_rumor', evidence_rights_tier: 'blocked', is_primary: false };
 }
 
 /**

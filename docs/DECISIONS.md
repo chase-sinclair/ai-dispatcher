@@ -100,3 +100,12 @@
      - Added `/pause [general|battle|grok]`, `/resume [general|battle|grok]`, and `/spend` plus schedule-aware `/status` & `/pending` directly in Telegram (no separate dashboard needed).
      - Upgraded `05 - Errors and Maintenance` hourly maintenance to call `dispatcher.recover_stale_runtime_state(30)` (recovering stuck `RUNNING` runs, expired dry-run publish leases → `FAILED`, expired live publish leases → `PUBLISH_UNKNOWN` never blind-retried, and expired schedule leases) plus daily-throttled `budget_warn_usd` Telegram alerts.
 - **Consequences:** Enables safe unattended local scheduling with deterministic DST/sleep catch-up, zero duplicate publications, measurable overlap savings, self-healing QA retries, and 1-tap fail-closed Telegram recovery — completing launch readiness for M5 Safe X Publishing while keeping live X publishing disabled.
+## ADR-012 — Separate lead discovery, evidence verification and evidence rights
+
+Grok remains a discovery provider. Unapproved social metadata stays in the restricted radar and expires within 24 hours. Bounded reviewed official retrieval and Flash produce permitted editorial evidence. Candidate URL presence alone does not establish credibility, date, claim support or permission. General web retrieval remains deferred until a reviewed fetch and rights policy can maintain those guarantees. A candidate can be promoted only through independent source verification.
+
+## ADR-013 — Reserve locally, account by provider attempt, authorize a single write
+
+Serialize aggregate budget admissions and record available xAI usage before parsing. Reconcile unresolved billing separately from budget estimates. Pre-launch automated posting requires a single intended job, a fresh immutable payload, current approved evidence, a one-shot authorization and exact X readback. The constrained n8n database role cannot alter publishing controls. A missing or mismatched readback requires reconciliation and never initiates a second write.
+
+See [M5.1 handoff](M5.1_HANDOFF.md) for the operating constraints, validation and quantitative assumptions.

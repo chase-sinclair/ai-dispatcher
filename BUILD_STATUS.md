@@ -1,14 +1,15 @@
 # Build Status — The AI Dispatcher
 
 **Last Updated:** 2026-12-03  
-**Current Phase:** Milestone 5 (Safe X Publishing) **IN PROGRESS — PRE-LIVE COMPLETE; ON INTENTIONAL OWNER HOLD DURING MANUAL ACCOUNT WARMUP & AGENT HANDOFF**  
+**Current Phase:** M5.1 pre-launch hardening checkpoint. The first automated publication remains on owner hold. See the [M5.1 handoff](docs/M5.1_HANDOFF.md) for validation, costs and release gates.
 **Agent Handoff Reference:** See [docs/DEVELOPMENT_HANDOFF.md](docs/DEVELOPMENT_HANDOFF.md) for the complete technical handoff, live runtime verification, research engine deep-dive, and operational runbook.  
 **Live X Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`, `PUBLISH_MODE=dry_run`; Draft `#24` held — do **not** publish; run fresh research pass when ready)  
 **X Account & Entitlements:** `@TheAIDispatcher` (ID `2122420274880466944`) upgraded to **X Plus (\$8/month)**; **X Premium (\$30/month)** deferred until the account demonstrates sufficient promise. Live `/2/users/me` verified (`subscription_type: "Premium"`, `verified_type: "blue"`, `25,000`-char single long-form API posts unlocked); **\$10** prepaid X API credits (\$5 funded + \$5 bonus).  
 **Unattended Scheduling:** **PAUSED DURING M5 HOLD / TRANSITION** (`scheduling_enabled=false`, `schedule_general_enabled=false`, `schedule_battle_labs_enabled=false`; next General slot: `Fri 2026-12-04 08:30 ET`; next Battle Labs slot: `Mon 2026-12-07 09:00 ET`; manual testing & hourly maintenance remain active)  
 **Active Production Editorial Routing (ADR-010 Option B + Style Guide v3.0):** Anthropic Claude — General AI News: `claude-opus-5-5` (`general-writer:3.1.0`) | AI Battle Labs: `claude-opus-5-5` (`battle-writer:3.1.0`) | Telegram Revisions: `claude-sonnet-5-5` (`revision:2.1.0`, `effort: "low"`, configurable via `dispatcher.runtime_config`)  
-**Verification Suite:** `23/23` deterministic unit tests passing (`npm test`); secret scan clean (`npm run scan:secrets`).  
-**Research Architecture (Preserved):** Official Primary Feeds (`01`, 6h idle poll + pre-draft) + Isolated Grok Social Intelligence (`01b`, pre-draft with 90m reuse & Monday 168h overlap optimization, \$10/mo sub-cap) + Gemini `gemini-3.8-flash` non-grounded verifier
+**Verification Suite:** `29/29` deterministic tests plus isolated Postgres and n8n fixtures.
+**Runtime:** Migration 009 applied, all seven published graphs match the exports, and the CA-verified `dispatcher_n8n` database credential is bound to all 50 published Postgres nodes.
+**Research Architecture:** Bounded official feeds and Hugging Face article retrieval (`01`), non-grounded Flash verification and isolated Grok discovery (`01b`). Grok and independent background research are paused at this checkpoint. Social web-page verification remains contained.
 
 ---
 
@@ -16,8 +17,8 @@
 
 | Workflow | Live n8n ID | Sanitized Export | Role |
 |---|---|---|---|
-| `01 - Research Engine` | `JaTcfgibr1DbEqUj` | `workflows/01-research-engine.json` | 15 official primary feeds (15/15 healthy), 304 caching, Gemini claim verifier |
-| `01b - Grok Social Intelligence` | `IHYo3JGz8RuC5oOt` | `workflows/01b-grok-social-intelligence.json` | Isolated hybrid Pass A + Pass B `x_search`, selective non-X `web_search`, SSRF-safe HTTP fetch, Gemini non-X verifier, ADR-004 firewall, atomic budget reservation & reconciliation |
+| `01 - Research Engine` | `JaTcfgibr1DbEqUj` | `workflows/01-research-engine.json` | Bounded official primary feeds, transactional cursors, Hugging Face excerpt recovery and Flash verification |
+| `01b - Grok Social Intelligence` | `IHYo3JGz8RuC5oOt` | `workflows/01b-grok-social-intelligence.json` | Isolated two-pass search and selective primary discovery, structured outputs, per-attempt cost ledger and restricted radar |
 | `02 - Draft Pipeline` | `6j8cPRyRH0bdslpQ` | `workflows/02-draft-pipeline.json` | Anthropic Option B routing (Opus drafts, Sonnet revisions), explicit schedule windows, pre-call Anthropic budget reservation, duplicate/insufficient-news skip, provider failure handling, 1 bounded QA corrective retry, SHA-256 hashing, and Telegram previews / fail-closed QA recovery buttons |
 | `03 - Telegram Editorial Assistant` | `o07X772lwyniN6U3` | `workflows/03-telegram-editorial-assistant.json` | Owner-authenticated router: `/digest`, `/battle`, `/research [social|full]`, `/status`, `/spend`, `/pending`, `/pause`, `/resume`, `/help`, Evidence Packet + Restricted Social Radar, inline approve/revise/restore/reject |
 | `04 - Safe Publisher` | `n9vSyGMDbR2iXbUX` | `workflows/04-publisher.json` | `SKIP LOCKED` atomic job claim, `DRY_RUN_COMPLETE` ledger + receipt, fail-closed live X gate |

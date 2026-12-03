@@ -167,3 +167,86 @@ export function evaluateDueSchedule({ series, nextDueAt, now = new Date(), timeZ
     nextDueAt: cursor.toISOString(),
   };
 }
+
+/**
+ * Compute the exact research lookback hours and coverage boundaries required for a
+ * scheduled editorial slot — including Monday General/Battle Labs overlap and
+ * downtime catch-up. Ensures research reuse verifies actual window coverage
+ * ([run.window_start, run.window_end] covers [requiredStart, requiredEnd]),
+ * not just a recent run of sufficient duration.
+ */
+export function computeRequiredResearchCoverage({
+  series,
+  windowStart,
+  windowEnd,
+  lateDiscoveryStart = null,
+  now = new Date(),
+  overlappingBattleWindowStart = null,
+  maxOfficialHours = 336,
+  maxGrokHours = 240,
+  minOfficialHours = 168,
+  minGrokHours = 48,
+}) {
+  const nowMs = Date.parse(new Date(now).toISOString());
+  const winStartMs = Date.parse(windowStart);
+  const winEndMs = Date.parse(windowEnd);
+  const lateStartMs = lateDiscoveryStart ? Date.parse(lateDiscoveryStart) : winStartMs;
+  const overlapStartMs = overlappingBattleWindowStart ? Date.parse(overlappingBattleWindowStart) : null;
+
+  const rawOfficialStartMs = overlapStartMs !== null ? Math.min(lateStartMs, overlapStartMs) : lateStartMs;
+  const rawGrokStartMs = overlapStartMs !== null ? Math.min(winStartMs, overlapStartMs) : winStartMs;
+
+  const rawOfficialHours = Math.ceil(Math.max(0, nowMs - rawOfficialStartMs) / 3600000) + 1;
+  const rawGrokHours = Math.ceil(Math.max(0, nowMs - rawGrokStartMs) / 3600000) + 1;
+
+  const officialWindowHours = Math.min(maxOfficialHours, Math.max(minOfficialHours, rawOfficialHours));
+  const grokWindowHours = Math.min(maxGrokHours, Math.max(minGrokHours, rawGrokHours));
+
+  const grokCapped = rawGrokHours > maxGrokHours;
+  const officialCapped = rawOfficialHours > maxOfficialHours;
+
+  // Effective required start respects the bounded lookback ceiling so a freshly-completed
+  // max-window catch-up run is still reusable without redundant re-runs.
+  const effectiveOfficialStartMs = Math.max(rawOfficialStartMs, nowMs - maxOfficialHours * 3600000);
+  const effectiveGrokStartMs = Math.max(rawGrokStartMs, nowMs - maxGrokHours * 3600000);
+
+  return {
+    series,
+    officialWindowHours,
+    grokWindowHours,
+    officialRequiredStart: new Date(effectiveOfficialStartMs).toISOString(),
+    officialRequiredEnd: new Date(winEndMs).toISOString(),
+    grokRequiredStart: new Date(effectiveGrokStartMs).toISOString(),
+    grokRequiredEnd: new Date(winEndMs).toISOString(),
+    officialCapped,
+    grokCapped,
+  };
+}
+
+/**
+ * Determine whether a completed research run satisfies BOTH freshness TTL and
+ * actual editorial window coverage [requiredStart, requiredEnd] within tolerance.
+ */
+export function isResearchRunReusable({
+  run,
+  now = new Date(),
+  reuseTtlMinutes = 90,
+  requiredStart,
+  requiredEnd,
+  toleranceMinutes = 15,
+}) {
+  if (!run || !run.finished_at || !run.window_start || !run.window_end) return false;
+  if (run.status !== 'SUCCESS' && run.status !== 'PARTIAL') return false;
+  const nowMs = Date.parse(new Date(now).toISOString());
+  const finishedMs = Date.parse(run.finished_at);
+  const runStartMs = Date.parse(run.window_start);
+  const runEndMs = Date.parse(run.window_end);
+  const reqStartMs = Date.parse(requiredStart);
+  const reqEndMs = Date.parse(requiredEnd);
+  const tolMs = toleranceMinutes * 60 * 1000;
+
+  if (finishedMs < nowMs - Math.max(reuseTtlMinutes, 5) * 60 * 1000) return false;
+  if (runStartMs > reqStartMs + tolMs) return false;
+  if (runEndMs < reqEndMs - tolMs) return false;
+  return true;
+}

@@ -148,6 +148,21 @@
         "Save Restored Message ID",
         "Answer Stale Restore"
       ]
+    },
+    {
+      "name": "X Account Verification (/xstatus)",
+      "description": "Runs read-only /2/users/me check via 04 - Safe Publisher and replies with account identity and entitlement status.",
+      "nodeNames": [
+        "Run X Account Check",
+        "Send X Account Status"
+      ]
+    },
+    {
+      "name": "Reconcile Publish Job (/reconcile)",
+      "description": "Invokes safe read-only or operator reconciliation for PUBLISH_UNKNOWN / MANUAL_PENDING jobs via 04 - Safe Publisher.",
+      "nodeNames": [
+        "Run Reconcile Publish Unknown"
+      ]
     }
   ],
   "nodes": [
@@ -176,7 +191,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with raw as (\n  select $1::jsonb as u\n), cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as bot_env,\n    max(case when key = 'telegram_allowed_user_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_user_id,\n    max(case when key = 'telegram_chat_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_chat_id,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as approval_ttl_hours\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    (u ->> 'update_id')::bigint as update_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'id')::bigint, (u -> 'message' -> 'from' ->> 'id')::bigint) as sender_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'is_bot')::boolean, (u -> 'message' -> 'from' ->> 'is_bot')::boolean, false) as is_bot,\n    coalesce((u -> 'callback_query' -> 'message' -> 'chat' ->> 'id')::bigint, (u -> 'message' -> 'chat' ->> 'id')::bigint) as chat_id,\n    case when u ? 'callback_query' then 'callback_query' when u ? 'message' then 'message' else 'other' end as update_type,\n    trim(coalesce(u -> 'message' ->> 'text', '')) as msg_text,\n    (u -> 'message' -> 'reply_to_message' ->> 'message_id')::bigint as reply_to_message_id,\n    u -> 'callback_query' ->> 'id' as callback_id,\n    coalesce(u -> 'callback_query' ->> 'data', '') as callback_data,\n    (u -> 'callback_query' -> 'message' ->> 'message_id')::bigint as callback_message_id,\n    coalesce(u -> 'callback_query' -> 'message' ->> 'text', '') as callback_message_text\n  from raw\n), authorized as (\n  select p.*, c.bot_env, c.account_handle, c.publish_mode, c.approval_ttl_hours\n  from parsed p\n  cross join cfg c\n  where c.allowed_user_id is not null\n    and c.allowed_chat_id is not null\n    and p.update_id is not null\n    and p.is_bot = false\n    and p.sender_id = c.allowed_user_id\n    and p.chat_id = c.allowed_chat_id\n), dedup as (\n  insert into dispatcher.telegram_updates (bot_env, update_id, chat_id, sender_id, update_type, processing_state)\n  select bot_env, update_id, chat_id, sender_id, update_type, 'PROCESSED'\n  from authorized\n  on conflict (bot_env, update_id) do nothing\n  returning update_id\n), rev_match as (\n  select t.action_nonce as rev_token_nonce, t.draft_id as rev_draft_id, d.series as rev_series, d.is_fixture as rev_is_fixture\n  from authorized a\n  join dispatcher.telegram_action_tokens t\n    on t.action_type = 'revision_prompt'\n   and t.chat_id = a.chat_id\n   and t.telegram_message_id = a.reply_to_message_id\n   and t.consumed_at is null\n   and t.expires_at > now()\n  join dispatcher.drafts d on d.id = t.draft_id\n  where a.update_type = 'message' and a.reply_to_message_id is not null and a.msg_text <> ''\n  limit 1\n)\nselect\n  a.update_id,\n  a.sender_id,\n  a.chat_id::text as chat_id,\n  a.update_type,\n  a.msg_text,\n  (a.msg_text ~* '[[:space:]]fixture([[:space:]]|$)') as req_use_fixtures,\n  (a.msg_text ~* '[[:space:]]force([[:space:]]|$)') as req_force_refresh,\n  case when a.msg_text ~* '[[:space:]]official([[:space:]]|$)' then 'official_only' else 'combined' end as req_source_filter,\n  case\n    when a.msg_text ~* '[[:space:]]baseline([[:space:]]|$)' then 'v1_baseline'\n    when a.msg_text ~* '[[:space:]]refined([[:space:]]|$)' then 'v2_refined'\n    else ''\n  end as req_prompt_profile,\n  case\n    when a.msg_text ~* '[[:space:]]7d([[:space:]]|$)' then 168\n    when a.msg_text ~* '[[:space:]]72h([[:space:]]|$)' then 72\n    else 48\n  end as req_social_hours,\n  a.callback_id,\n  a.callback_data,\n  case when a.callback_data ~ '^[arsxu]:' then substring(a.callback_data from 3) else '' end as action_nonce,\n  a.callback_message_id,\n  a.callback_message_text,\n  a.account_handle,\n  a.publish_mode,\n  a.approval_ttl_hours,\n  rm.rev_token_nonce,\n  coalesce(rm.rev_draft_id, 0) as rev_draft_id,\n  coalesce(rm.rev_series, 'general') as rev_series,\n  coalesce(rm.rev_is_fixture, false) as rev_is_fixture,\n  case\n    when a.callback_data like 'a:%' then 'cb_approve'\n    when a.callback_data like 'r:%' then 'cb_revise'\n    when a.callback_data like 's:%' then 'cb_sources'\n    when a.callback_data like 'x:%' then 'cb_reject'\n    when a.callback_data like 'u:%' then 'cb_restore'\n    when a.msg_text ~* '^/digest([[:space:]]|@|$)' then 'cmd_digest'\n    when a.msg_text ~* '^/battle([[:space:]]|@|$)' then 'cmd_battle'\n    when a.msg_text ~* '^/research[[:space:]]+social([[:space:]]|$)' then 'cmd_research_social'\n    when a.msg_text ~* '^/research[[:space:]]+full([[:space:]]|$)' then 'cmd_research_full'\n    when a.msg_text ~* '^/research([[:space:]]|@|$)' then 'cmd_research'\n    when a.msg_text ~* '^/(pause|resume)([[:space:]]|@|$)' then 'cmd_schedule_control'\n    when a.msg_text ~* '^/(status|pending|spend|help|start)([[:space:]]|@|$)' then 'cmd_info'\n    when rm.rev_token_nonce is not null then 'reply_revision'\n    else 'ignored'\n  end as route\nfrom authorized a\njoin dedup d on d.update_id = a.update_id\nleft join rev_match rm on true;",
+        "query": "with raw as (\n  select $1::jsonb as u\n), cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as bot_env,\n    max(case when key = 'telegram_allowed_user_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_user_id,\n    max(case when key = 'telegram_chat_id' then nullif(value #>> '{}', 'null')::bigint end) as allowed_chat_id,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'approval_ttl_hours' then (value #>> '{}')::int end), 24) as approval_ttl_hours\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    (u ->> 'update_id')::bigint as update_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'id')::bigint, (u -> 'message' -> 'from' ->> 'id')::bigint) as sender_id,\n    coalesce((u -> 'callback_query' -> 'from' ->> 'is_bot')::boolean, (u -> 'message' -> 'from' ->> 'is_bot')::boolean, false) as is_bot,\n    coalesce((u -> 'callback_query' -> 'message' -> 'chat' ->> 'id')::bigint, (u -> 'message' -> 'chat' ->> 'id')::bigint) as chat_id,\n    case when u ? 'callback_query' then 'callback_query' when u ? 'message' then 'message' else 'other' end as update_type,\n    trim(coalesce(u -> 'message' ->> 'text', '')) as msg_text,\n    (u -> 'message' -> 'reply_to_message' ->> 'message_id')::bigint as reply_to_message_id,\n    u -> 'callback_query' ->> 'id' as callback_id,\n    coalesce(u -> 'callback_query' ->> 'data', '') as callback_data,\n    (u -> 'callback_query' -> 'message' ->> 'message_id')::bigint as callback_message_id,\n    coalesce(u -> 'callback_query' -> 'message' ->> 'text', '') as callback_message_text\n  from raw\n), authorized as (\n  select p.*, c.bot_env, c.account_handle, c.publish_mode, c.approval_ttl_hours\n  from parsed p\n  cross join cfg c\n  where c.allowed_user_id is not null\n    and c.allowed_chat_id is not null\n    and p.update_id is not null\n    and p.is_bot = false\n    and p.sender_id = c.allowed_user_id\n    and p.chat_id = c.allowed_chat_id\n), dedup as (\n  insert into dispatcher.telegram_updates (bot_env, update_id, chat_id, sender_id, update_type, processing_state)\n  select bot_env, update_id, chat_id, sender_id, update_type, 'PROCESSED'\n  from authorized\n  on conflict (bot_env, update_id) do nothing\n  returning update_id\n), rev_match as (\n  select t.action_nonce as rev_token_nonce, t.draft_id as rev_draft_id, d.series as rev_series, d.is_fixture as rev_is_fixture\n  from authorized a\n  join dispatcher.telegram_action_tokens t\n    on t.action_type = 'revision_prompt'\n   and t.chat_id = a.chat_id\n   and t.telegram_message_id = a.reply_to_message_id\n   and t.consumed_at is null\n   and t.expires_at > now()\n  join dispatcher.drafts d on d.id = t.draft_id\n  where a.update_type = 'message' and a.reply_to_message_id is not null and a.msg_text <> ''\n  limit 1\n)\nselect\n  a.update_id,\n  a.sender_id,\n  a.chat_id::text as chat_id,\n  a.update_type,\n  a.msg_text,\n  (a.msg_text ~* '[[:space:]]fixture([[:space:]]|$)') as req_use_fixtures,\n  (a.msg_text ~* '[[:space:]]force([[:space:]]|$)') as req_force_refresh,\n  case when a.msg_text ~* '[[:space:]]official([[:space:]]|$)' then 'official_only' else 'combined' end as req_source_filter,\n  case\n    when a.msg_text ~* '[[:space:]]baseline([[:space:]]|$)' then 'v1_baseline'\n    when a.msg_text ~* '[[:space:]]refined([[:space:]]|$)' then 'v2_refined'\n    else ''\n  end as req_prompt_profile,\n  case\n    when a.msg_text ~* '[[:space:]]7d([[:space:]]|$)' then 168\n    when a.msg_text ~* '[[:space:]]72h([[:space:]]|$)' then 72\n    else 48\n  end as req_social_hours,\n  coalesce(nullif(substring(a.msg_text from '(?i)^/reconcile[[:space:]]+([0-9]+)'), ''), '0')::bigint as reconcile_job_id,\n  case\n    when a.msg_text ~* '^/reconcile[[:space:]]+[0-9]+[[:space:]]+confirm_failed([[:space:]]|$)' then 'confirm_failed'\n    when a.msg_text ~* '^/reconcile[[:space:]]+[0-9]+[[:space:]]+posted[[:space:]]+[0-9]{10,22}([[:space:]]|$)' then 'manual_posted'\n    else 'auto_check'\n  end as reconcile_resolution,\n  coalesce(substring(a.msg_text from '(?i)^/reconcile[[:space:]]+[0-9]+[[:space:]]+posted[[:space:]]+([0-9]{10,22})'), '') as reconcile_post_id,\n  a.callback_id,\n  a.callback_data,\n  case when a.callback_data ~ '^[arsxu]:' then substring(a.callback_data from 3) else '' end as action_nonce,\n  a.callback_message_id,\n  a.callback_message_text,\n  a.account_handle,\n  a.publish_mode,\n  a.approval_ttl_hours,\n  rm.rev_token_nonce,\n  coalesce(rm.rev_draft_id, 0) as rev_draft_id,\n  coalesce(rm.rev_series, 'general') as rev_series,\n  coalesce(rm.rev_is_fixture, false) as rev_is_fixture,\n  case\n    when a.callback_data like 'a:%' then 'cb_approve'\n    when a.callback_data like 'r:%' then 'cb_revise'\n    when a.callback_data like 's:%' then 'cb_sources'\n    when a.callback_data like 'x:%' then 'cb_reject'\n    when a.callback_data like 'u:%' then 'cb_restore'\n    when a.msg_text ~* '^/digest([[:space:]]|@|$)' then 'cmd_digest'\n    when a.msg_text ~* '^/battle([[:space:]]|@|$)' then 'cmd_battle'\n    when a.msg_text ~* '^/research[[:space:]]+social([[:space:]]|$)' then 'cmd_research_social'\n    when a.msg_text ~* '^/research[[:space:]]+full([[:space:]]|$)' then 'cmd_research_full'\n    when a.msg_text ~* '^/research([[:space:]]|@|$)' then 'cmd_research'\n    when a.msg_text ~* '^/(pause|resume)([[:space:]]|@|$)' then 'cmd_schedule_control'\n    when a.msg_text ~* '^/xstatus([[:space:]]|@|$)' then 'cmd_x_status'\n    when a.msg_text ~* '^/reconcile([[:space:]]|@|$)' then 'cmd_reconcile'\n    when a.msg_text ~* '^/(status|pending|spend|help|start)([[:space:]]|@|$)' then 'cmd_info'\n    when rm.rev_token_nonce is not null then 'reply_revision'\n    else 'ignored'\n  end as route\nfrom authorized a\njoin dedup d on d.update_id = a.update_id\nleft join rev_match rm on true;",
         "options": {
           "queryReplacement": "={{ [JSON.stringify($(\"On Telegram Update\").item.json.body || $(\"On Telegram Update\").item.json)] }}"
         }
@@ -497,6 +512,52 @@
               },
               "outputKey": "cb_restore",
               "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "cmd_x_status"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "cmd_x_status",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Auth & Dedup Telegram Update\").item.json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "cmd_reconcile"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "cmd_reconcile",
+              "renameOutput": true
             }
           ]
         },
@@ -762,7 +823,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end), 'true') as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end), 'false') as pub_enabled,\n    coalesce(max(case when key = 'scheduling_enabled' then value #>> '{}' end), 'true') as sched_enabled,\n    coalesce(max(case when key = 'schedule_general_enabled' then value #>> '{}' end), 'true') as sched_gen_enabled,\n    coalesce(max(case when key = 'schedule_battle_labs_enabled' then value #>> '{}' end), 'true') as sched_battle_enabled,\n    coalesce(max(case when key = 'editor_provider' then value #>> '{}' end), 'anthropic') as editor_provider,\n    coalesce(max(case when key = 'editorial_model_general' then value #>> '{}' end), 'claude-opus-5-5') as model_general,\n    coalesce(max(case when key = 'editorial_model_battle_labs' then value #>> '{}' end), 'claude-opus-5-5') as model_battle,\n    coalesce(max(case when key = 'editorial_model_revision' then value #>> '{}' end), 'claude-sonnet-5-5') as model_revision,\n    coalesce(max(case when key = 'editorial_effort' then value #>> '{}' end), 'low') as editorial_effort,\n    coalesce(max(case when key = 'editorial_prompt_profile' then value #>> '{}' end), 'v3_anthropic') as prompt_profile,\n    coalesce(max(case when key = 'gemini_model' then value #>> '{}' end), 'gemini-3.8-flash') as verifier_model,\n    coalesce(max(case when key = 'grok_research_enabled' then value #>> '{}' end), 'false') as grok_enabled,\n    coalesce(max(case when key = 'grok_monthly_budget_usd' then (value #>> '{}')::numeric end), 10) as grok_cap,\n    coalesce(max(case when key = 'budget_warn_usd' then (value #>> '{}')::numeric end), 15) as warn_cap,\n    coalesce(max(case when key = 'monthly_budget_usd' then (value #>> '{}')::numeric end), 30) as total_cap\n  from dispatcher.runtime_config\n), sched as (\n  select\n    coalesce(max(case when series = 'general' then to_char(next_due_at at time zone 'America/New_York', 'Dy YYYY-MM-DD HH24:MI \"ET\"') || ' (' || coalesce(last_status, 'idle') || ')' end), 'unscheduled') as next_general,\n    coalesce(max(case when series = 'battle_labs' then to_char(next_due_at at time zone 'America/New_York', 'Dy YYYY-MM-DD HH24:MI \"ET\"') || ' (' || coalesce(last_status, 'idle') || ')' end), 'unscheduled') as next_battle\n  from dispatcher.series_schedules\n), pending as (\n  select coalesce(string_agg(\n    format('#%s (%s v%s, %s%s)', id, series, current_version, status, case when status = 'DRAFT' then ' — QA recovery pending' else '' end),\n    E'\\n' order by id desc\n  ), 'None') as pending_list\n  from dispatcher.drafts\n  where status in ('AWAITING_REVIEW', 'QA_PASSED', 'REVISION_REQUESTED', 'APPROVED', 'DRAFT')\n), spend as (\n  select\n    coalesce(round(sum(cost_usd)::numeric, 4), 0) as total_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'anthropic')::numeric, 4), 0) as anthropic_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'xai')::numeric, 4), 0) as grok_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'gemini')::numeric, 4), 0) as gemini_usd,\n    coalesce(round(sum(cost_usd) filter (where created_at >= now() - interval '7 days')::numeric, 4), 0) as last_7d_usd,\n    count(*) filter (where provider = 'anthropic' and operation like '%writer%')::int as draft_calls,\n    count(*) filter (where provider = 'anthropic' and operation like '%revision%')::int as revision_calls,\n    count(*) filter (where provider = 'anthropic' and operation like '%qa_retry%')::int as retry_calls,\n    count(*) filter (where provider = 'xai')::int as grok_calls,\n    count(*) filter (where provider = 'gemini')::int as gemini_calls\n  from dispatcher.usage_ledger\n  where created_at >= date_trunc('month', now())\n), resv as (\n  select\n    count(*)::int as active_holds,\n    coalesce(round(sum(reserved_usd)::numeric, 4), 0) as held_usd\n  from dispatcher.budget_reservations\n  where state = 'ACTIVE' and expires_at > now()\n), unk as (\n  select count(*)::int as unknown_jobs from dispatcher.publish_jobs where state = 'PUBLISH_UNKNOWN'\n), srcs as (\n  select count(*) filter (where enabled and source_type in ('rss','atom','github_releases','arxiv'))::int as enabled_feeds\n  from dispatcher.sources\n), evs as (\n  select\n    count(*) filter (where occurred_at >= now() - interval '60 hours')::int as ev_60h_total,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider = 'official_feeds')::int as ev_60h_official,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider in ('grok_social','combined'))::int as ev_60h_social,\n    count(*) filter (where occurred_at >= now() - interval '7 days')::int as ev_7d_total,\n    count(*) filter (where occurred_at >= now() - interval '7 days' and discovery_provider in ('grok_social','combined'))::int as ev_7d_social\n  from dispatcher.news_events\n  where is_fixture = false\n    and verification_status in ('confirmed', 'credible_report')\n    and rights_status in ('permitted_primary', 'licensed_reuse')\n), radar as (\n  select count(*)::int as active_restricted\n  from dispatcher.social_leads_restricted\n  where retention_until > now()\n), last_runs as (\n  select\n    coalesce((select to_char(finished_at at time zone 'America/New_York', 'MM-DD HH24:MI \"ET\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01 - Research Engine' and finished_at is not null order by id desc limit 1), 'never') as last_official,\n    coalesce((select to_char(finished_at at time zone 'America/New_York', 'MM-DD HH24:MI \"ET\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01b - Grok Social Intelligence' and finished_at is not null order by id desc limit 1), 'never') as last_grok\n)\nselect\n  case\n    when $1 ~* '^/(help|start)' then\n      E'🤖 The AI Dispatcher Editorial Bot\\n\\nContent & Research:\\n/digest — General AI News draft (Opus 5.5) (/digest official | /digest fixture)\\n/battle — AI Battle Labs draft (Opus 5.5) (/battle official | /battle fixture)\\n/research — Official primary feeds (/research force ignores cache)\\n/research social — Grok social intelligence (/research social 7d)\\n/research full — Official feeds + Grok social\\n\\nOperations & Scheduling:\\n/status — Schedule status, next ET runs, routing, events & spend\\n/spend — Detailed MTD API spend, reservations & remaining cap\\n/pending — Active drafts (including QA recovery pending)\\n/pause [general|battle|grok] — Pause unattended scheduling or Grok\\n/resume [general|battle|grok] — Resume unattended scheduling or Grok\\n/help — Show this help\\n\\nNote: Revisions route to Sonnet 5.5 with 1 bounded QA retry + Restore recovery. Plain text never publishes.'\n    when $1 ~* '^/pending' then\n      '📋 Pending drafts:' || E'\\n' || pending.pending_list\n    when $1 ~* '^/spend' then\n      format(\n        E'💸 AI Dispatcher Spend Report (MTD)\\nTotal: $%s / $%s cap (warn at $%s)\\nRemaining headroom: $%s | Last 7d: $%s\\nActive reservations: %s ($%s held)\\n\\nBy Provider:\\n• Anthropic: $%s (%s drafts, %s revisions, %s QA retries)\\n• xAI Grok: $%s / $%s sub-cap (%s calls)\\n• Gemini verifier: $%s (%s calls)\\n\\nControls: /pause grok | /pause | /status',\n        spend.total_usd, cfg.total_cap, cfg.warn_cap,\n        round(greatest(cfg.total_cap - spend.total_usd, 0)::numeric, 4), spend.last_7d_usd,\n        resv.active_holds, resv.held_usd,\n        spend.anthropic_usd, spend.draft_calls, spend.revision_calls, spend.retry_calls,\n        spend.grok_usd, cfg.grok_cap, spend.grok_calls,\n        spend.gemini_usd, spend.gemini_calls\n      )\n    else\n      format(\n        E'📊 AI Dispatcher Status\\nEnv: %s | DRY_RUN: %s | PUBLISHING_ENABLED: %s\\n\\nScheduling (%s):\\n• General (08:30 ET / 2d): %s — next: %s\\n• Battle Labs (Mon 09:00 ET): %s — next: %s\\n\\nEditorial (%s • effort: %s • %s):\\n• General: %s | Battle: %s | Revisions: %s\\n\\nResearch Providers:\\n• Official feeds: %s enabled | Verifier: %s | last: %s\\n• Grok social: %s | last: %s\\n\\nEligible Verified Events:\\n• 60h: %s (%s official, %s Grok-verified/combined) | 7d: %s\\n• Restricted Social Radar (24h TTL, not in drafts): %s\\n\\nMonth-to-Date Spend:\\n• Total: $%s / $%s (warn $%s | Anthropic $%s | Gemini $%s | Grok $%s)\\n• Grok sub-cap: $%s / $%s | Active holds: %s\\nUnresolved PUBLISH_UNKNOWN: %s\\n\\nPending drafts:\\n%s',\n        cfg.env, cfg.dry_run, cfg.pub_enabled,\n        case when cfg.sched_enabled = 'true' then 'ACTIVE' else 'PAUSED' end,\n        case when cfg.sched_gen_enabled = 'true' then 'on' else 'paused' end, sched.next_general,\n        case when cfg.sched_battle_enabled = 'true' then 'on' else 'paused' end, sched.next_battle,\n        cfg.editor_provider, cfg.editorial_effort, cfg.prompt_profile,\n        cfg.model_general, cfg.model_battle, cfg.model_revision,\n        srcs.enabled_feeds, cfg.verifier_model, last_runs.last_official,\n        case when cfg.grok_enabled = 'true' then 'enabled' else 'paused' end, last_runs.last_grok,\n        evs.ev_60h_total, evs.ev_60h_official, evs.ev_60h_social, evs.ev_7d_total,\n        radar.active_restricted,\n        spend.total_usd, cfg.total_cap, cfg.warn_cap, spend.anthropic_usd, spend.gemini_usd, spend.grok_usd,\n        spend.grok_usd, cfg.grok_cap, resv.active_holds,\n        unk.unknown_jobs, pending.pending_list\n      )\n  end as reply_text\nfrom cfg, sched, pending, spend, resv, unk, srcs, evs, radar, last_runs;",
+        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end), 'true') as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end), 'false') as pub_enabled,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as pub_mode,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as x_handle,\n    coalesce(max(case when key = 'x_expected_user_id' then value #>> '{}' end), '') as x_uid,\n    coalesce(max(case when key = 'x_max_post_chars' then (value #>> '{}')::int end), 280) as x_max_chars,\n    coalesce(max(case when key = 'x_monthly_budget_usd' then (value #>> '{}')::numeric end), 5) as x_cap,\n    coalesce(max(case when key = 'scheduling_enabled' then value #>> '{}' end), 'true') as sched_enabled,\n    coalesce(max(case when key = 'schedule_general_enabled' then value #>> '{}' end), 'true') as sched_gen_enabled,\n    coalesce(max(case when key = 'schedule_battle_labs_enabled' then value #>> '{}' end), 'true') as sched_battle_enabled,\n    coalesce(max(case when key = 'editor_provider' then value #>> '{}' end), 'anthropic') as editor_provider,\n    coalesce(max(case when key = 'editorial_model_general' then value #>> '{}' end), 'claude-opus-5-5') as model_general,\n    coalesce(max(case when key = 'editorial_model_battle_labs' then value #>> '{}' end), 'claude-opus-5-5') as model_battle,\n    coalesce(max(case when key = 'editorial_model_revision' then value #>> '{}' end), 'claude-sonnet-5-5') as model_revision,\n    coalesce(max(case when key = 'editorial_effort' then value #>> '{}' end), 'low') as editorial_effort,\n    coalesce(max(case when key = 'editorial_prompt_profile' then value #>> '{}' end), 'v3_anthropic') as prompt_profile,\n    coalesce(max(case when key = 'gemini_model' then value #>> '{}' end), 'gemini-3.8-flash') as verifier_model,\n    coalesce(max(case when key = 'grok_research_enabled' then value #>> '{}' end), 'false') as grok_enabled,\n    coalesce(max(case when key = 'grok_monthly_budget_usd' then (value #>> '{}')::numeric end), 10) as grok_cap,\n    coalesce(max(case when key = 'budget_warn_usd' then (value #>> '{}')::numeric end), 15) as warn_cap,\n    coalesce(max(case when key = 'monthly_budget_usd' then (value #>> '{}')::numeric end), 30) as total_cap\n  from dispatcher.runtime_config\n), sched as (\n  select\n    coalesce(max(case when series = 'general' then to_char(next_due_at at time zone 'America/New_York', 'Dy YYYY-MM-DD HH24:MI \"ET\"') || ' (' || coalesce(last_status, 'idle') || ')' end), 'unscheduled') as next_general,\n    coalesce(max(case when series = 'battle_labs' then to_char(next_due_at at time zone 'America/New_York', 'Dy YYYY-MM-DD HH24:MI \"ET\"') || ' (' || coalesce(last_status, 'idle') || ')' end), 'unscheduled') as next_battle\n  from dispatcher.series_schedules\n), pending as (\n  select coalesce(string_agg(\n    format('#%s (%s v%s, %s%s)', id, series, current_version, status, case when status = 'DRAFT' then ' — QA recovery pending' else '' end),\n    E'\\n' order by id desc\n  ), 'None') as pending_list\n  from dispatcher.drafts\n  where status in ('AWAITING_REVIEW', 'QA_PASSED', 'REVISION_REQUESTED', 'APPROVED', 'DRAFT', 'PUBLISH_UNKNOWN', 'MANUAL_PENDING')\n), spend as (\n  select\n    coalesce(round(sum(cost_usd)::numeric, 4), 0) as total_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'anthropic')::numeric, 4), 0) as anthropic_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'xai')::numeric, 4), 0) as grok_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'gemini')::numeric, 4), 0) as gemini_usd,\n    coalesce(round(sum(cost_usd) filter (where provider = 'x')::numeric, 4), 0) as x_usd,\n    coalesce(round(sum(cost_usd) filter (where created_at >= now() - interval '7 days')::numeric, 4), 0) as last_7d_usd,\n    count(*) filter (where provider = 'anthropic' and operation like '%writer%')::int as draft_calls,\n    count(*) filter (where provider = 'anthropic' and operation like '%revision%')::int as revision_calls,\n    count(*) filter (where provider = 'anthropic' and operation like '%qa_retry%')::int as retry_calls,\n    count(*) filter (where provider = 'xai')::int as grok_calls,\n    count(*) filter (where provider = 'gemini')::int as gemini_calls,\n    count(*) filter (where provider = 'x')::int as x_calls\n  from dispatcher.usage_ledger\n  where created_at >= date_trunc('month', now())\n), resv as (\n  select\n    count(*)::int as active_holds,\n    coalesce(round(sum(reserved_usd)::numeric, 4), 0) as held_usd\n  from dispatcher.budget_reservations\n  where state = 'ACTIVE' and expires_at > now()\n), unk as (\n  select count(*)::int as unknown_jobs from dispatcher.publish_jobs where state = 'PUBLISH_UNKNOWN'\n), live_posts as (\n  select count(*)::int as live_count from dispatcher.published_posts where mode <> 'dry_run' and x_post_id is not null\n), srcs as (\n  select count(*) filter (where enabled and source_type in ('rss','atom','github_releases','arxiv'))::int as enabled_feeds\n  from dispatcher.sources\n), evs as (\n  select\n    count(*) filter (where occurred_at >= now() - interval '60 hours')::int as ev_60h_total,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider = 'official_feeds')::int as ev_60h_official,\n    count(*) filter (where occurred_at >= now() - interval '60 hours' and discovery_provider in ('grok_social','combined'))::int as ev_60h_social,\n    count(*) filter (where occurred_at >= now() - interval '7 days')::int as ev_7d_total,\n    count(*) filter (where occurred_at >= now() - interval '7 days' and discovery_provider in ('grok_social','combined'))::int as ev_7d_social\n  from dispatcher.news_events\n  where is_fixture = false\n    and verification_status in ('confirmed', 'credible_report')\n    and rights_status in ('permitted_primary', 'licensed_reuse')\n), radar as (\n  select count(*)::int as active_restricted\n  from dispatcher.social_leads_restricted\n  where retention_until > now()\n), last_runs as (\n  select\n    coalesce((select to_char(finished_at at time zone 'America/New_York', 'MM-DD HH24:MI \"ET\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01 - Research Engine' and finished_at is not null order by id desc limit 1), 'never') as last_official,\n    coalesce((select to_char(finished_at at time zone 'America/New_York', 'MM-DD HH24:MI \"ET\"') || ' (' || status || ')' from dispatcher.workflow_runs where workflow_name = '01b - Grok Social Intelligence' and finished_at is not null order by id desc limit 1), 'never') as last_grok\n)\nselect\n  case\n    when $1 ~* '^/(help|start)' then\n      E'🤖 The AI Dispatcher Editorial Bot\\n\\nContent & Research:\\n/digest — General AI News draft (Opus 5.5) (/digest official | /digest fixture)\\n/battle — AI Battle Labs draft (Opus 5.5) (/battle official | /battle fixture)\\n/research — Official primary feeds (/research force ignores cache)\\n/research social — Grok social intelligence (/research social 7d)\\n/research full — Official feeds + Grok social\\n\\nPublishing & Operations:\\n/status — Mode, schedules, routing, events & spend\\n/spend — Detailed MTD API spend (Anthropic, Grok, Gemini, X)\\n/pending — Active drafts & unresolved jobs\\n/xstatus — Read-only X /2/users/me identity & entitlement check\\n/reconcile <job_id> [confirm_failed | posted <id>] — Safe PUBLISH_UNKNOWN reconciliation\\n/pause [general|battle|grok] — Pause unattended scheduling or Grok\\n/resume [general|battle|grok] — Resume unattended scheduling or Grok\\n/help — Show this help\\n\\nNote: Revisions route to Sonnet 5.5. Plain text never publishes.'\n    when $1 ~* '^/pending' then\n      '📋 Pending drafts & jobs:' || E'\\n' || pending.pending_list\n    when $1 ~* '^/spend' then\n      format(\n        E'💸 AI Dispatcher Spend Report (MTD)\\nTotal: $%s / $%s cap (warn at $%s)\\nRemaining headroom: $%s | Last 7d: $%s\\nActive reservations: %s ($%s held)\\n\\nBy Provider:\\n• Anthropic: $%s (%s drafts, %s revisions, %s QA retries)\\n• xAI Grok: $%s / $%s sub-cap (%s calls)\\n• Gemini verifier: $%s (%s calls)\\n• X API v2: $%s / $%s sub-cap (%s calls)\\n\\nControls: /pause grok | /pause | /status | /xstatus',\n        spend.total_usd, cfg.total_cap, cfg.warn_cap,\n        round(greatest(cfg.total_cap - spend.total_usd, 0)::numeric, 4), spend.last_7d_usd,\n        resv.active_holds, resv.held_usd,\n        spend.anthropic_usd, spend.draft_calls, spend.revision_calls, spend.retry_calls,\n        spend.grok_usd, cfg.grok_cap, spend.grok_calls,\n        spend.gemini_usd, spend.gemini_calls,\n        spend.x_usd, cfg.x_cap, spend.x_calls\n      )\n    else\n      format(\n        E'📊 AI Dispatcher Status\\nEnv: %s | Mode: %s | DRY_RUN: %s | PUBLISHING_ENABLED: %s\\nX Account: %s (ID: %s | max chars: %s | live posts: %s)\\n\\nScheduling (%s):\\n• General (08:30 ET / 2d): %s — next: %s\\n• Battle Labs (Mon 09:00 ET): %s — next: %s\\n\\nEditorial (%s • effort: %s • %s):\\n• General: %s | Battle: %s | Revisions: %s\\n\\nResearch Providers:\\n• Official feeds: %s enabled | Verifier: %s | last: %s\\n• Grok social: %s | last: %s\\n\\nEligible Verified Events:\\n• 60h: %s (%s official, %s Grok-verified/combined) | 7d: %s\\n• Restricted Social Radar (24h TTL, not in drafts): %s\\n\\nMonth-to-Date Spend:\\n• Total: $%s / $%s (warn $%s | Anthropic $%s | Gemini $%s | Grok $%s | X $%s)\\n• Grok sub-cap: $%s / $%s | Active holds: %s\\nUnresolved PUBLISH_UNKNOWN: %s\\n\\nPending drafts:\\n%s',\n        cfg.env, cfg.pub_mode, cfg.dry_run, cfg.pub_enabled,\n        cfg.x_handle, case when cfg.x_uid <> '' then cfg.x_uid else 'unverified' end, cfg.x_max_chars, live_posts.live_count,\n        case when cfg.sched_enabled = 'true' then 'ACTIVE' else 'PAUSED' end,\n        case when cfg.sched_gen_enabled = 'true' then 'on' else 'paused' end, sched.next_general,\n        case when cfg.sched_battle_enabled = 'true' then 'on' else 'paused' end, sched.next_battle,\n        cfg.editor_provider, cfg.editorial_effort, cfg.prompt_profile,\n        cfg.model_general, cfg.model_battle, cfg.model_revision,\n        srcs.enabled_feeds, cfg.verifier_model, last_runs.last_official,\n        case when cfg.grok_enabled = 'true' then 'enabled' else 'paused' end, last_runs.last_grok,\n        evs.ev_60h_total, evs.ev_60h_official, evs.ev_60h_social, evs.ev_7d_total,\n        radar.active_restricted,\n        spend.total_usd, cfg.total_cap, cfg.warn_cap, spend.anthropic_usd, spend.gemini_usd, spend.grok_usd, spend.x_usd,\n        spend.grok_usd, cfg.grok_cap, resv.active_holds,\n        unk.unknown_jobs, pending.pending_list\n      )\n  end as reply_text\nfrom cfg, sched, pending, spend, resv, unk, live_posts, srcs, evs, radar, last_runs;",
         "options": {
           "queryReplacement": "={{ [$(\"Auth & Dedup Telegram Update\").item.json.msg_text] }}"
         }
@@ -887,15 +948,47 @@
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
-            "trigger_source": "telegram_approval"
+            "trigger_source": "telegram_approval",
+            "action": "publish",
+            "job_id": 0,
+            "manual_x_post_id": "",
+            "resolution": ""
           },
           "schema": [
             {
-              "id": "trigger_source",
+              "display": true,
               "displayName": "trigger_source",
-              "type": "string",
+              "id": "trigger_source",
               "required": false,
-              "display": true
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "action",
+              "id": "action",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "job_id",
+              "id": "job_id",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "resolution",
+              "id": "resolution",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "manual_x_post_id",
+              "id": "manual_x_post_id",
+              "required": false,
+              "type": "string"
             }
           ]
         }
@@ -915,7 +1008,7 @@
         "queryId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.callback_id }}",
         "additionalFields": {
           "show_alert": true,
-          "text": "⚠️ Approval blocked: stale draft version, expired/reused token, or fixture gate."
+          "text": "⚠️ Approval blocked: stale version, expired/reused token, mode mismatch (dry-run vs live), kill switch, or fixture/restricted gate."
         }
       },
       "credentials": {
@@ -1947,6 +2040,163 @@
           "name": "Telegram Dispatcher Bot"
         }
       }
+    },
+    {
+      "name": "Run X Account Check",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        2560
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "04 - Safe Publisher",
+          "mode": "id",
+          "value": "n9vSyGMDbR2iXbUX"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "trigger_source",
+              "id": "trigger_source",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "action",
+              "id": "action",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "job_id",
+              "id": "job_id",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "resolution",
+              "id": "resolution",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "manual_x_post_id",
+              "id": "manual_x_post_id",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "action": "verify_account",
+            "job_id": 0,
+            "manual_x_post_id": "",
+            "resolution": "",
+            "trigger_source": "telegram_xstatus"
+          }
+        }
+      }
+    },
+    {
+      "name": "Send X Account Status",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        2560
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Auth & Dedup Telegram Update\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const x = $(\"Run X Account Check\").first().json || {};\n  const raw = x.ok\n    ? (\"🪪 X Account Verification (Read-Only /2/users/me)\\nHandle: @\" + x.username + \" (match: \" + x.handle_match + \")\\nUser ID: \" + x.x_user_id + \" (expected: \" + (x.expected_user_id || \"unset\") + \", match: \" + x.id_match + \")\\nVerified: \" + x.verified + \" (\" + x.verified_type + \") | Subscription: \" + x.subscription_type + \"\\nLong-form eligible: \" + x.long_form_eligible + \" (recommended max chars: \" + x.recommended_max_chars + \")\\nMode: \" + x.publish_mode + \" | DRY_RUN: \" + x.dry_run + \" | PUBLISHING_ENABLED: \" + x.publishing_enabled)\n    : (\"⚠️ X Account Verification Failed (HTTP \" + (x.status_code || \"ERR\") + \")\\n\" + (x.error_detail || \"Check X Dispatcher OAuth2 credential in n8n.\"));\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Run Reconcile Publish Unknown",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        2752
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "04 - Safe Publisher",
+          "mode": "id",
+          "value": "n9vSyGMDbR2iXbUX"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "trigger_source",
+              "id": "trigger_source",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "action",
+              "id": "action",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "job_id",
+              "id": "job_id",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "display": true,
+              "displayName": "resolution",
+              "id": "resolution",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "manual_x_post_id",
+              "id": "manual_x_post_id",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "action": "reconcile_unknown",
+            "job_id": "={{ Number($(\"Auth & Dedup Telegram Update\").item.json.reconcile_job_id || 0) }}",
+            "manual_x_post_id": "={{ $(\"Auth & Dedup Telegram Update\").item.json.reconcile_post_id || \"\" }}",
+            "resolution": "={{ $(\"Auth & Dedup Telegram Update\").item.json.reconcile_resolution || \"auto_check\" }}",
+            "trigger_source": "telegram_reconcile"
+          }
+        }
+      }
     }
   ],
   "connections": {
@@ -2061,6 +2311,20 @@
         [
           {
             "node": "Restore Draft RPC",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run X Account Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run Reconcile Publish Unknown",
             "type": "main",
             "index": 0
           }
@@ -2404,6 +2668,17 @@
         [
           {
             "node": "Save Restored Message ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run X Account Check": {
+      "main": [
+        [
+          {
+            "node": "Send X Account Status",
             "type": "main",
             "index": 0
           }

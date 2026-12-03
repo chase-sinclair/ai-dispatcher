@@ -12,7 +12,10 @@ import {
   computeGeneralWindow,
   computeBattleLabsWindow,
   evaluateDueSchedule,
+  computeRequiredResearchCoverage,
+  isResearchRunReusable,
 } from '../../scripts/lib/schedule.mjs';
+import { classifyXPublishResponse, findReconciledXPost } from '../../scripts/lib/x-publish-utils.mjs';
 
 const fixtures = JSON.parse(
   readFileSync(resolve('tests/fixtures/synthetic-events.json'), 'utf8')
@@ -312,4 +315,175 @@ test('Schedule calculator handles DST fall-back, year boundaries, and Battle Lab
   assert.equal(battleCatchup.windowEnd, localWallTimeToUtc(2026, 12, 21, 0, 0, 'America/New_York').toISOString());
   assert.equal(battleCatchup.nextDueAt, localWallTimeToUtc(2026, 12, 28, 9, 0, 'America/New_York').toISOString());
   assert.equal(battleCatchup.uncoveredGap?.missedRuns, 2);
+});
+
+test('Research reuse verifies actual editorial window coverage across Monday overlap and downtime catch-up', () => {
+  // Monday 2026-12-07 08:30 EST General overlaps with Monday 09:00 EST Battle Labs ([Nov 30 00:00 EST, Dec 7 00:00 EST))
+  const mon0830 = localWallTimeToUtc(2026, 12, 7, 8, 30, 'America/New_York');
+  const mon0900 = localWallTimeToUtc(2026, 12, 7, 9, 0, 'America/New_York');
+  const genWin = computeGeneralWindow(mon0830, 'America/New_York');
+  const battleWin = computeBattleLabsWindow(mon0900, 'America/New_York');
+
+  const genOverlapCov = computeRequiredResearchCoverage({
+    series: 'general',
+    windowStart: genWin.windowStart,
+    windowEnd: genWin.windowEnd,
+    lateDiscoveryStart: genWin.lateDiscoveryStart,
+    now: mon0830,
+    overlappingBattleWindowStart: battleWin.windowStart,
+  });
+  // Must exceed 168h (176.5h + 1h buffer -> 178h) so prev Mon 00:00 EST is actually covered!
+  assert.equal(genOverlapCov.grokWindowHours, 178);
+  assert.equal(genOverlapCov.grokRequiredStart, '2026-11-30T05:00:00.000Z');
+  assert.equal(genOverlapCov.grokRequiredEnd, '2026-12-07T13:30:00.000Z');
+
+  // A naive 168h run at Mon 08:30 EST starts at Nov 30 08:30 EST (misses 8.5h of Battle Labs!) -> MUST NOT be reusable
+  const naive168Run = {
+    status: 'SUCCESS',
+    finished_at: mon0830.toISOString(),
+    window_start: new Date(mon0830.getTime() - 168 * 3600000).toISOString(),
+    window_end: mon0830.toISOString(),
+  };
+  const battleCov = computeRequiredResearchCoverage({
+    series: 'battle_labs',
+    windowStart: battleWin.windowStart,
+    windowEnd: battleWin.windowEnd,
+    now: mon0900,
+  });
+  assert.equal(
+    isResearchRunReusable({
+      run: naive168Run,
+      now: mon0900,
+      reuseTtlMinutes: 90,
+      requiredStart: battleCov.grokRequiredStart,
+      requiredEnd: battleCov.grokRequiredEnd,
+    }),
+    false
+  );
+
+  // Our 178h Monday-overlap run at Mon 08:30 EST covers [Nov 30 03:30Z, Dec 7 13:30Z] -> IS reusable at Mon 09:00 EST!
+  const overlap178Run = {
+    status: 'SUCCESS',
+    finished_at: mon0830.toISOString(),
+    window_start: new Date(mon0830.getTime() - genOverlapCov.grokWindowHours * 3600000).toISOString(),
+    window_end: mon0830.toISOString(),
+  };
+  assert.equal(
+    isResearchRunReusable({
+      run: overlap178Run,
+      now: mon0900,
+      reuseTtlMinutes: 90,
+      requiredStart: battleCov.grokRequiredStart,
+      requiredEnd: battleCov.grokRequiredEnd,
+    }),
+    true
+  );
+
+  // An early manual 48h run at 07:10 EST is within 90m TTL of 08:30 EST, but ends 80m before window_end -> MUST NOT be reused
+  const early0710 = localWallTimeToUtc(2026, 12, 7, 7, 10, 'America/New_York');
+  const earlyManualRun = {
+    status: 'SUCCESS',
+    finished_at: early0710.toISOString(),
+    window_start: new Date(early0710.getTime() - 48 * 3600000).toISOString(),
+    window_end: early0710.toISOString(),
+  };
+  const normalGenCov = computeRequiredResearchCoverage({
+    series: 'general',
+    windowStart: genWin.windowStart,
+    windowEnd: genWin.windowEnd,
+    lateDiscoveryStart: genWin.lateDiscoveryStart,
+    now: mon0830,
+  });
+  assert.equal(
+    isResearchRunReusable({
+      run: earlyManualRun,
+      now: mon0830,
+      reuseTtlMinutes: 90,
+      requiredStart: normalGenCov.grokRequiredStart,
+      requiredEnd: normalGenCov.grokRequiredEnd,
+    }),
+    false
+  );
+
+  // Downtime catch-up: laptop wakes Tue 09:00 EST to catch up Mon Battle Labs -> needs 202h lookback (not 168h!)
+  const tue0900 = localWallTimeToUtc(2026, 12, 8, 9, 0, 'America/New_York');
+  const catchupCov = computeRequiredResearchCoverage({
+    series: 'battle_labs',
+    windowStart: battleWin.windowStart,
+    windowEnd: battleWin.windowEnd,
+    now: tue0900,
+  });
+  assert.equal(catchupCov.grokWindowHours, 202);
+  assert.equal(catchupCov.grokCapped, false);
+  assert.equal(catchupCov.grokRequiredStart, '2026-11-30T05:00:00.000Z');
+});
+
+test('X publish outcome classifier separates PUBLISHED, definitive 4xx FAILED, and ambiguous PUBLISH_UNKNOWN', () => {
+  // 201 Created with valid snowflake -> PUBLISHED ($0.015 link-free)
+  const ok = classifyXPublishResponse({
+    statusCode: 201,
+    body: { data: { id: '2122429999999999999', text: 'Hello AI' } },
+    urlCount: 0,
+  });
+  assert.equal(ok.outcome, 'PUBLISHED');
+  assert.equal(ok.xPostId, '2122429999999999999');
+  assert.equal(ok.reservationState, 'RECONCILED');
+  assert.equal(ok.billedWriteUsd, 0.015);
+
+  // Definitive 4xx (402 credits depleted, 403 non-Premium >280 chars, 401 revoked, 429 rate-limit) -> FAILED (RELEASED, $0)
+  for (const code of [400, 401, 402, 403, 422, 429]) {
+    const rej = classifyXPublishResponse({ statusCode: code, body: { detail: 'Rejected' } });
+    assert.equal(rej.outcome, 'FAILED', `Expected FAILED for HTTP ${code}`);
+    assert.equal(rej.reservationState, 'RELEASED');
+    assert.equal(rej.billedWriteUsd, 0);
+  }
+
+  // Ambiguous 5xx, network timeout (status 0), or 201 missing valid snowflake ID -> PUBLISH_UNKNOWN (never blind retry)
+  for (const resp of [
+    { statusCode: 500, body: { title: 'Internal Server Error' } },
+    { statusCode: 504, body: {} },
+    { statusCode: 0, error: { message: 'ETIMEDOUT' } },
+    { statusCode: 201, body: { data: {} } },
+  ]) {
+    const unk = classifyXPublishResponse(resp);
+    assert.equal(unk.outcome, 'PUBLISH_UNKNOWN');
+    assert.equal(unk.reservationState, 'RECONCILED');
+  }
+});
+
+test('PUBLISH_UNKNOWN reconciliation matches exact note_tweet long-form text and rejects stale/mismatched posts', () => {
+  const longText = 'In case you missed AI over the last 48 hours:\n\n🚨 Major model update shipped today.';
+  const match = findReconciledXPost({
+    expectedText: longText,
+    jobCreatedAt: '2026-12-02T17:00:00Z',
+    username: '@TheAIDispatcher',
+    tweets: [
+      {
+        id: '2122430000000000001',
+        created_at: '2026-12-02T16:00:00Z', // too old (1h before job)
+        text: longText,
+      },
+      {
+        id: '2122430000000000002',
+        created_at: '2026-12-02T17:00:15Z',
+        text: 'In case you missed AI over the last 48 hours:...', // truncated standard field
+        note_tweet: { text: longText }, // exact full long-form body
+      },
+    ],
+  });
+  assert.deepEqual(match, {
+    xPostId: '2122430000000000002',
+    xUrl: 'https://x.com/TheAIDispatcher/status/2122430000000000002',
+    createdAt: '2026-12-02T17:00:15Z',
+  });
+
+  // Slightly different text must NOT match
+  const noMatch = findReconciledXPost({
+    expectedText: longText + '!',
+    jobCreatedAt: '2026-12-02T17:00:00Z',
+    tweets: [
+      { id: '2122430000000000002', created_at: '2026-12-02T17:00:15Z', note_tweet: { text: longText } },
+    ],
+  });
+  assert.equal(noMatch, null);
 });

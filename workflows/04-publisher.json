@@ -1,6 +1,6 @@
 {
   "name": "04 - Safe Publisher",
-  "description": "Atomically claims approved publish jobs via SKIP LOCKED Postgres RPC, executes dry-run ledger logging and Telegram receipts, and fails closed on live writes until M5. Input: trigger_source (string).",
+  "description": "Claims approved publish jobs via SKIP LOCKED RPC; handles dry_run, manual, and fail-closed single_long X API v2 publishing, read-only /2/users/me verification, and safe PUBLISH_UNKNOWN reconciliation.",
   "active": false,
   "settings": {
     "timezone": "America/New_York",
@@ -19,6 +19,30 @@
   ],
   "nodeGroups": [
     {
+      "name": "Read-Only Account Verification",
+      "description": "Read-only /2/users/me check verifying X account ID, handle, and Premium/Plus long-form entitlement.",
+      "nodeNames": [
+        "Fetch X Account (/2/users/me)",
+        "Log & Return Account Verification"
+      ]
+    },
+    {
+      "name": "Reconcile PUBLISH_UNKNOWN",
+      "description": "Read-only recent-posts check and operator resolution for PUBLISH_UNKNOWN without blind retries.",
+      "nodeNames": [
+        "Load Job For Reconcile",
+        "Route Reconcile Path",
+        "Verify Account (Reconcile)",
+        "Fetch Own Recent Posts",
+        "Evaluate Reconcile Match",
+        "Apply Reconcile Result",
+        "Notify Reconcile Outcome",
+        "Mark Reconcile Failed",
+        "Record Manual X Post",
+        "Notify Reconcile Manual Result"
+      ]
+    },
+    {
       "name": "Dry Run Ledger & Receipt",
       "description": "Records DRY_RUN_COMPLETE without X post ID and sends hash-verified Telegram receipt.",
       "nodeNames": [
@@ -27,11 +51,46 @@
       ]
     },
     {
-      "name": "Fail-Closed Live Gate (M5)",
-      "description": "Blocks non-dry-run publishing until Milestone 5 explicit owner authorization.",
+      "name": "Manual Publish Fallback",
+      "description": "Marks MANUAL_PENDING and sends copy-ready text with /reconcile posted instructions.",
+      "nodeNames": [
+        "Mark Manual Pending",
+        "Send Manual Copy Packet"
+      ]
+    },
+    {
+      "name": "Live X Publishing Adapter",
+      "description": "Verifies hash, budget, identity, and entitlement; sends POST /2/tweets once; classifies PUBLISHED/FAILED/UNKNOWN.",
+      "nodeNames": [
+        "Prepare Live Verification",
+        "Hash Live Payload",
+        "Check Hash & Reserve X Budget",
+        "Live Pre-Gates Passed?",
+        "Verify Live X Identity",
+        "Check Identity & Entitlement",
+        "Identity & Entitlement OK?",
+        "Publish Post to X",
+        "Classify X API Response",
+        "Record X Publish Outcome",
+        "Send Live Publish Receipt",
+        "Fail Live Gate & Release Budget",
+        "Notify Live Gate Failure"
+      ]
+    },
+    {
+      "name": "Fail-Closed Live Gate",
+      "description": "Blocks unsupported mode, fixture flag, or inactive kill switches cleanly without calling X.",
       "nodeNames": [
         "Block Live Publish Gate",
         "Notify Live Gate Blocked"
+      ]
+    },
+    {
+      "name": "Claim & Route Publish Job",
+      "description": "Claims at most one approved publish job atomically via SKIP LOCKED RPC and routes by approved mode.",
+      "nodeNames": [
+        "Claim Queued Job",
+        "Route Publish Mode"
       ]
     }
   ],
@@ -51,6 +110,22 @@
             {
               "name": "trigger_source",
               "type": "string"
+            },
+            {
+              "name": "action",
+              "type": "string"
+            },
+            {
+              "name": "job_id",
+              "type": "number"
+            },
+            {
+              "name": "resolution",
+              "type": "string"
+            },
+            {
+              "name": "manual_x_post_id",
+              "type": "string"
             }
           ]
         }
@@ -61,12 +136,12 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
       "position": [
-        224,
-        96
+        520,
+        384
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as environment,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end)::boolean, true) as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end)::boolean, false) as publishing_enabled,\n    max(case when key = 'telegram_chat_id' then value #>> '{}' end) as chat_id\n  from dispatcher.runtime_config\n), claimed as (\n  select j.*\n  from cfg c,\n  lateral dispatcher.claim_publish_job(c.environment, c.account_handle, c.publishing_enabled, 300) j\n)\nselect\n  cl.id as job_id,\n  cl.draft_id,\n  cl.draft_version_id,\n  dv.version,\n  d.series,\n  d.is_fixture,\n  cl.account_id,\n  cl.mode,\n  cl.payload,\n  cl.payload_hash,\n  cl.idempotency_key,\n  cfg.dry_run,\n  cfg.publishing_enabled,\n  cfg.chat_id\nfrom claimed cl\njoin dispatcher.drafts d on d.id = cl.draft_id\njoin dispatcher.draft_versions dv on dv.id = cl.draft_version_id\ncross join cfg;"
+        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as environment,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'x_expected_user_id' then value #>> '{}' end), '') as x_expected_user_id,\n    coalesce(max(case when key = 'x_max_post_chars' then value #>> '{}' end)::int, 280) as x_max_post_chars,\n    coalesce(max(case when key = 'x_long_form_verified' then value #>> '{}' end)::boolean, false) as x_long_form_verified,\n    coalesce(max(case when key = 'x_reserve_per_post_usd' then value #>> '{}' end)::numeric, 0.02) as x_reserve_per_post_usd,\n    coalesce(max(case when key = 'allow_links_in_body' then value #>> '{}' end)::boolean, false) as allow_links_in_body,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end)::boolean, true) as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end)::boolean, false) as publishing_enabled,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as configured_publish_mode,\n    max(case when key = 'telegram_chat_id' then value #>> '{}' end) as chat_id\n  from dispatcher.runtime_config\n), claimed as (\n  select j.*\n  from cfg c,\n  lateral dispatcher.claim_publish_job(c.environment, c.account_handle, c.publishing_enabled, 300) j\n)\nselect\n  cl.id as job_id,\n  cl.draft_id,\n  cl.draft_version_id,\n  dv.version,\n  dv.qa_passed,\n  d.series,\n  d.is_fixture,\n  dv.is_fixture as version_is_fixture,\n  cl.account_id,\n  cl.mode,\n  cl.payload,\n  cl.payload_hash,\n  cl.idempotency_key,\n  cfg.dry_run,\n  cfg.publishing_enabled,\n  cfg.configured_publish_mode,\n  cfg.x_expected_user_id,\n  cfg.x_max_post_chars,\n  cfg.x_long_form_verified,\n  cfg.x_reserve_per_post_usd,\n  cfg.allow_links_in_body,\n  cfg.chat_id,\n  (\n    select count(*)::int\n    from jsonb_array_elements(coalesce(dv.included_events, '[]'::jsonb)) inc\n    left join dispatcher.news_events ne\n      on ne.event_key = coalesce(inc ->> 'event_id', inc ->> 'event_key')\n     and ne.environment = d.environment\n    where ne.id is null\n       or ne.is_fixture = true\n       or ne.rights_status in ('x_derived_restricted', 'fixture_only', 'blocked')\n       or ne.evidence_rights_tier in ('x_derived_restricted', 'fixture_only', 'blocked')\n       or ne.verification_status not in ('confirmed', 'credible_report')\n  ) as restricted_event_count\nfrom claimed cl\njoin dispatcher.drafts d on d.id = cl.draft_id\njoin dispatcher.draft_versions dv on dv.id = cl.draft_version_id\ncross join cfg;"
       },
       "credentials": {
         "postgres": {
@@ -75,50 +150,12 @@
       }
     },
     {
-      "name": "Dry Run Mode?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.4,
-      "position": [
-        448,
-        96
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $(\"Claim Queued Job\").item.json.mode }}",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              },
-              "rightValue": "dry_run"
-            },
-            {
-              "leftValue": "={{ $(\"Claim Queued Job\").item.json.dry_run }}",
-              "operator": {
-                "type": "boolean",
-                "operation": "true"
-              },
-              "rightValue": true
-            }
-          ],
-          "combinator": "or"
-        }
-      }
-    },
-    {
       "name": "Complete Dry Run Job",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
       "position": [
-        720,
-        128
+        1040,
+        288
       ],
       "parameters": {
         "operation": "executeQuery",
@@ -138,8 +175,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        944,
-        128
+        1280,
+        288
       ],
       "parameters": {
         "resource": "message",
@@ -166,12 +203,12 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.9,
       "position": [
-        720,
-        320
+        1040,
+        864
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "select * from dispatcher.complete_publish_job(\n  $1::bigint,\n  'FAILED',\n  '[]'::jsonb,\n  'Live X publishing adapter is disabled until Milestone 5 explicit owner approval'\n);",
+        "query": "select * from dispatcher.complete_publish_job(\n  $1::bigint,\n  'FAILED',\n  '[]'::jsonb,\n  'Publish gate blocked: unsupported mode, fixture flag, or live publishing kill switch is active'\n);",
         "options": {
           "queryReplacement": "={{ [$(\"Claim Queued Job\").item.json.job_id] }}"
         }
@@ -187,14 +224,14 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        944,
-        320
+        1280,
+        864
       ],
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
         "chatId": "={{ $(\"Claim Queued Job\").item.json.chat_id }}",
-        "text": "={{ (() => {\n  const j = $(\"Claim Queued Job\").item.json;\n  const raw = \"🛑 Live publish blocked for Draft #\" + j.draft_id + \" v\" + j.version + \" (Job #\" + j.job_id + \"). Live X API adapter is disabled until Milestone 5.\";\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
+        "text": "={{ (() => {\n  const j = $(\"Claim Queued Job\").item.json;\n  const raw = \"🛑 Publish blocked for Draft #\" + j.draft_id + \" v\" + j.version + \" (Job #\" + j.job_id + \", mode=\" + j.mode + \"). Kill switch active or unsupported mode.\";\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -216,49 +253,903 @@
         192
       ],
       "parameters": {}
+    },
+    {
+      "name": "Route Publisher Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        240,
+        96
+      ],
+      "parameters": {
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ String($json.action || \"\").trim().toLowerCase() }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "verify_account"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "verify_account",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ String($json.action || \"\").trim().toLowerCase() }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "reconcile_unknown"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "reconcile_unknown",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Fetch X Account (/2/users/me)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        520,
+        -240
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        },
+        "url": "https://api.x.com/2/users/me?user.fields=id,name,username,verified,verified_type,subscription_type,public_metrics,created_at"
+      },
+      "notes": "Read-only X API v2 identity and subscription entitlement verification ($0.001 owned read).",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "oAuth2Api": {
+          "name": "X Dispatcher OAuth2"
+        }
+      }
+    },
+    {
+      "name": "Log & Return Account Verification",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        780,
+        -240
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Fetch X Account (/2/users/me)\").item.json.statusCode || 0), JSON.stringify($(\"Fetch X Account (/2/users/me)\").item.json.body || $(\"Fetch X Account (/2/users/me)\").item.json || {})] }}"
+        },
+        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'environment' then value #>> '{}' end), 'development') as env,\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as expected_handle,\n    coalesce(max(case when key = 'x_expected_user_id' then value #>> '{}' end), '') as expected_user_id,\n    coalesce(max(case when key = 'dry_run' then value #>> '{}' end)::boolean, true) as dry_run,\n    coalesce(max(case when key = 'publishing_enabled' then value #>> '{}' end)::boolean, false) as publishing_enabled,\n    coalesce(max(case when key = 'publish_mode' then value #>> '{}' end), 'dry_run') as publish_mode,\n    coalesce(max(case when key = 'x_max_post_chars' then value #>> '{}' end)::int, 280) as x_max_post_chars\n  from dispatcher.runtime_config\n), parsed as (\n  select\n    $1::int as status_code,\n    $2::jsonb as body,\n    $2::jsonb -> 'data' ->> 'id' as x_user_id,\n    $2::jsonb -> 'data' ->> 'username' as username,\n    $2::jsonb -> 'data' ->> 'name' as display_name,\n    coalesce(($2::jsonb -> 'data' ->> 'verified')::boolean, false) as verified,\n    coalesce($2::jsonb -> 'data' ->> 'verified_type', 'none') as verified_type,\n    coalesce($2::jsonb -> 'data' ->> 'subscription_type', 'None') as subscription_type,\n    coalesce($2::jsonb -> 'data' -> 'public_metrics', '{}'::jsonb) as public_metrics\n), billed as materialized (\n  insert into dispatcher.usage_ledger (provider, model_or_tool, operation, tool_calls, cost_usd, is_estimated, rate_version)\n  select 'x', 'x-api-v2', 'users_me_verify', 1, 0.001, false, '2026-12-x-v2'\n  from parsed\n  where status_code = 200 and x_user_id is not null\n  returning id\n), audit_run as materialized (\n  insert into dispatcher.workflow_runs (workflow_name, environment, status, coverage_summary, sanitized_error, finished_at)\n  select\n    '04 - Safe Publisher (verify_account)',\n    c.env,\n    case when p.status_code = 200 and p.x_user_id is not null then 'SUCCESS' else 'FAILED' end,\n    jsonb_build_object(\n      'status_code', p.status_code,\n      'x_user_id', p.x_user_id,\n      'username', p.username,\n      'display_name', p.display_name,\n      'verified', p.verified,\n      'verified_type', p.verified_type,\n      'subscription_type', p.subscription_type,\n      'public_metrics', p.public_metrics\n    ),\n    case when p.status_code <> 200 then left(p.body::text, 300) else null end,\n    now()\n  from parsed p, cfg c\n  returning id\n)\nselect\n  (p.status_code = 200 and p.x_user_id is not null) as ok,\n  p.status_code,\n  p.x_user_id,\n  p.username,\n  p.display_name,\n  p.verified,\n  p.verified_type,\n  p.subscription_type,\n  p.public_metrics,\n  c.expected_handle,\n  c.expected_user_id,\n  (p.username is not null and lower('@' || p.username) = lower(c.expected_handle)) as handle_match,\n  (c.expected_user_id <> '' and p.x_user_id = c.expected_user_id) as id_match,\n  (lower(coalesce(p.subscription_type, 'none')) not in ('', 'none', 'free') or lower(coalesce(p.verified_type, 'none')) not in ('', 'none')) as long_form_eligible,\n  case\n    when lower(coalesce(p.subscription_type, 'none')) not in ('', 'none', 'free') or lower(coalesce(p.verified_type, 'none')) not in ('', 'none') then 25000\n    else 280\n  end as recommended_max_chars,\n  c.dry_run,\n  c.publishing_enabled,\n  c.publish_mode,\n  c.x_max_post_chars,\n  (select id from billed limit 1) as usage_ledger_id,\n  (select id from audit_run limit 1) as audit_run_id,\n  case when p.status_code <> 200 then left(p.body::text, 300) else null end as error_detail\nfrom parsed p, cfg c;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Load Job For Reconcile",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        520,
+        -32
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"When Called by Approval\").item.json.job_id || 0), String($(\"When Called by Approval\").item.json.resolution || \"auto_check\").trim().toLowerCase(), String($(\"When Called by Approval\").item.json.manual_x_post_id || \"\").trim()] }}"
+        },
+        "query": "with cfg as (\n  select\n    coalesce(max(case when key = 'x_account_handle' then value #>> '{}' end), '@TheAIDispatcher') as account_handle,\n    coalesce(max(case when key = 'x_expected_user_id' then value #>> '{}' end), '') as expected_user_id,\n    max(case when key = 'telegram_chat_id' then value #>> '{}' end) as chat_id\n  from dispatcher.runtime_config\n), job as (\n  select pj.*, d.series, dv.version\n  from dispatcher.publish_jobs pj\n  join dispatcher.drafts d on d.id = pj.draft_id\n  join dispatcher.draft_versions dv on dv.id = pj.draft_version_id\n  where (\n    ($1::bigint > 0 and pj.id = $1::bigint)\n    or ($1::bigint <= 0 and pj.state = 'PUBLISH_UNKNOWN')\n  )\n    and pj.state in ('PUBLISH_UNKNOWN', 'MANUAL_PENDING')\n  order by pj.id desc\n  limit 1\n)\nselect\n  (select count(*)::int from job) > 0 as job_found,\n  j.id as job_id,\n  j.draft_id,\n  j.draft_version_id,\n  j.version,\n  j.series,\n  j.state as current_state,\n  j.mode,\n  j.account_id,\n  j.payload,\n  j.payload_hash,\n  j.created_at as job_created_at,\n  cfg.account_handle,\n  cfg.expected_user_id,\n  cfg.chat_id,\n  $2 as req_resolution,\n  $3 as manual_x_post_id,\n  case\n    when j.id is null then 'invalid'\n    when $2 = 'confirm_failed' and j.state = 'PUBLISH_UNKNOWN' then 'confirm_failed'\n    when $2 = 'manual_posted' and $3 ~ '^[0-9]{10,22}$' then 'manual_posted'\n    when ($2 = '' or $2 = 'auto_check') and j.state = 'PUBLISH_UNKNOWN' then 'auto_check'\n    else 'invalid'\n  end as reconcile_route\nfrom cfg\nleft join job j on true;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Route Reconcile Path",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        780,
+        -32
+      ],
+      "parameters": {
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Load Job For Reconcile\").item.json.reconcile_route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "auto_check"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "auto_check",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Load Job For Reconcile\").item.json.reconcile_route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "confirm_failed"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "confirm_failed",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Load Job For Reconcile\").item.json.reconcile_route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "manual_posted"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "manual_posted",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Verify Account (Reconcile)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        -160
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        },
+        "url": "https://api.x.com/2/users/me?user.fields=id,username"
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "oAuth2Api": {
+          "name": "X Dispatcher OAuth2"
+        }
+      }
+    },
+    {
+      "name": "Fetch Own Recent Posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1280,
+        -160
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        },
+        "url": "=https://api.x.com/2/users/{{ $(\"Verify Account (Reconcile)\").item.json.body?.data?.id || $(\"Load Job For Reconcile\").item.json.expected_user_id || \"0\" }}/tweets?max_results=10&tweet.fields=created_at,note_tweet,text"
+      },
+      "notes": "Read-only check of the authenticated account's recent posts for PUBLISH_UNKNOWN reconciliation. NEVER creates a post.",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "oAuth2Api": {
+          "name": "X Dispatcher OAuth2"
+        }
+      }
+    },
+    {
+      "name": "Evaluate Reconcile Match",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        -160
+      ],
+      "parameters": {
+        "jsCode": "const job = $(\"Load Job For Reconcile\").first().json;\nconst meResp = $(\"Verify Account (Reconcile)\").first().json || {};\nconst tweetsResp = $(\"Fetch Own Recent Posts\").first().json || {};\n\nconst meStatus = Number(meResp.statusCode || 0);\nconst meData = meResp.body?.data || {};\nconst meId = String(meData.id || \"\");\nconst meHandle = meData.username ? (\"@\" + meData.username) : \"\";\nconst expectedUid = String(job.expected_user_id || \"\").trim();\nconst expectedHandle = String(job.account_handle || \"@TheAIDispatcher\").trim();\n\nconst identityOk = meStatus === 200\n  && Boolean(meId)\n  && (!expectedUid || meId === expectedUid)\n  && meHandle.toLowerCase() === expectedHandle.toLowerCase();\n\nconst tweetsStatus = Number(tweetsResp.statusCode || 0);\nconst tweets = Array.isArray(tweetsResp.body?.data) ? tweetsResp.body.data : [];\nconst tweetsErr = tweetsStatus !== 200\n  ? String(tweetsResp.body?.detail || tweetsResp.body?.title || tweetsResp.error?.message || JSON.stringify(tweetsResp.body || {}).slice(0, 220))\n  : \"\";\n\nfunction normText(s) {\n  return String(s || \"\").normalize(\"NFC\").replace(/\\r\\n/g, \"\\n\").trim();\n}\n\nconst targetText = normText(job.payload?.text || \"\");\nconst minCreatedMs = job.job_created_at ? (Date.parse(job.job_created_at) - 120000) : 0;\n\nlet matched = null;\nif (identityOk && tweetsStatus === 200 && targetText) {\n  for (const t of tweets) {\n    const candidateText = normText(t?.note_tweet?.text || t?.text || \"\");\n    const createdMs = t?.created_at ? Date.parse(t.created_at) : 0;\n    if (candidateText === targetText && (!minCreatedMs || !createdMs || createdMs >= minCreatedMs)) {\n      matched = {\n        x_post_id: String(t.id),\n        x_url: \"https://x.com/\" + (meData.username || expectedHandle.replace(/^@/, \"\")) + \"/status/\" + String(t.id),\n        created_at: t.created_at || null\n      };\n      break;\n    }\n  }\n}\n\nconst readCostUsd = (meStatus === 200 ? 0.001 : 0) + (tweetsStatus === 200 ? 0.001 : 0);\n\nreturn [{\n  json: {\n    job_id: job.job_id,\n    draft_id: job.draft_id,\n    version: job.version,\n    series: job.series,\n    payload_hash: job.payload_hash,\n    chat_id: job.chat_id,\n    account_handle: expectedHandle,\n    identity_ok: identityOk,\n    me_status: meStatus,\n    tweets_status: tweetsStatus,\n    tweets_error: tweetsErr,\n    checked_count: tweets.length,\n    x_user_id: meId || expectedUid,\n    matched: Boolean(matched),\n    matched_post_id: matched?.x_post_id || \"\",\n    matched_url: matched?.x_url || \"\",\n    read_cost_usd: Number(readCostUsd.toFixed(6))\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Apply Reconcile Result",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1760,
+        -160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Evaluate Reconcile Match\").item.json.job_id || 0), Boolean($(\"Evaluate Reconcile Match\").item.json.matched), $(\"Evaluate Reconcile Match\").item.json.matched_post_id, $(\"Evaluate Reconcile Match\").item.json.matched_url, $(\"Evaluate Reconcile Match\").item.json.x_user_id, $(\"Evaluate Reconcile Match\").item.json.payload_hash, Number($(\"Evaluate Reconcile Match\").item.json.read_cost_usd || 0), Number($(\"Evaluate Reconcile Match\").item.json.me_status || 0), Number($(\"Evaluate Reconcile Match\").item.json.tweets_status || 0), Number($(\"Evaluate Reconcile Match\").item.json.checked_count || 0), String($(\"Evaluate Reconcile Match\").item.json.tweets_error || \"\")] }}"
+        },
+        "query": "with billed as materialized (\n  insert into dispatcher.usage_ledger (provider, model_or_tool, operation, tool_calls, cost_usd, is_estimated, rate_version)\n  select 'x', 'x-api-v2', 'reconcile_read_check', 2, $7::numeric, false, '2026-12-x-v2'\n  where $7::numeric > 0\n  returning id\n), reconciled as materialized (\n  select *\n  from dispatcher.complete_publish_job(\n    $1::bigint,\n    'PUBLISHED',\n    jsonb_build_array(jsonb_build_object(\n      'part_index', 0,\n      'x_post_id', $3,\n      'x_url', $4,\n      'x_account_id', $5,\n      'content_hash', $6\n    )),\n    null\n  )\n  where $2::boolean = true and $3 <> ''\n), audit_run as materialized (\n  insert into dispatcher.workflow_runs (workflow_name, environment, status, coverage_summary, sanitized_error, finished_at)\n  select\n    '04 - Safe Publisher (reconcile_unknown)',\n    coalesce((select value #>> '{}' from dispatcher.runtime_config where key = 'environment'), 'development'),\n    case when $2::boolean = true and $3 <> '' then 'SUCCESS' else 'PARTIAL' end,\n    jsonb_build_object(\n      'job_id', $1::bigint,\n      'matched', $2::boolean,\n      'me_status', $8::int,\n      'tweets_status', $9::int,\n      'checked_count', $10::int\n    ),\n    nullif(left($11, 280), ''),\n    now()\n  returning id\n)\nselect\n  $1::bigint as job_id,\n  case when $2::boolean = true and $3 <> '' then 'PUBLISHED' else 'PUBLISH_UNKNOWN' end as final_state,\n  $3 as x_post_id,\n  $4 as x_url,\n  (select id from billed limit 1) as usage_ledger_id,\n  (select state from reconciled limit 1) as db_state,\n  (select id from audit_run limit 1) as audit_run_id;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Notify Reconcile Outcome",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        -160
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Evaluate Reconcile Match\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const ev = $(\"Evaluate Reconcile Match\").item.json;\n  const res = $(\"Apply Reconcile Result\").item.json;\n  let raw = \"\";\n  if (res.final_state === \"PUBLISHED\") {\n    raw = \"✅ Reconciled PUBLISH_UNKNOWN -> PUBLISHED\\nJob #\" + ev.job_id + \" (Draft #\" + ev.draft_id + \" v\" + ev.version + \")\\nExact match found on \" + ev.account_handle + \"!\\nX Post ID: \" + ev.matched_post_id + \"\\nURL: \" + ev.matched_url + \"\\nHash: \" + String(ev.payload_hash || \"\").slice(0, 12);\n  } else if (!ev.identity_ok) {\n    raw = \"⚠️ Read-only reconcile check failed identity/auth check (HTTP \" + ev.me_status + \"). Job #\" + ev.job_id + \" remains PUBLISH_UNKNOWN (no retry attempted). Check X OAuth2 credential.\";\n  } else {\n    raw = \"🔎 Reconcile Check — No Match Found (Job #\" + ev.job_id + \" stays PUBLISH_UNKNOWN)\\nChecked last \" + ev.checked_count + \" post(s) on \" + ev.account_handle + \" (HTTP \" + ev.tweets_status + \") for Draft #\" + ev.draft_id + \" v\" + ev.version + \".\\nNo blind retry was executed.\\n\\nInspect \" + ev.account_handle + \" directly on X, then resolve:\\n• If NOT posted: /reconcile \" + ev.job_id + \" confirm_failed\\n• If ALREADY posted: /reconcile \" + ev.job_id + \" posted <x_post_id>\";\n  }\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Mark Reconcile Failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1040,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Load Job For Reconcile\").item.json.job_id || 0)] }}"
+        },
+        "query": "with rec as (\n  select * from dispatcher.complete_publish_job(\n    $1::bigint,\n    'FAILED',\n    '[]'::jsonb,\n    'Operator confirmed post did not appear on X; reconciled from PUBLISH_UNKNOWN'\n  )\n)\nselect\n  id as job_id,\n  draft_id,\n  state as final_state,\n  '✅ Job #' || id || ' (Draft #' || draft_id || ') marked FAILED after operator verification. No duplicate post was sent.' as notice_text\nfrom rec;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Record Manual X Post",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1040,
+        144
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Load Job For Reconcile\").item.json.job_id || 0), $(\"Load Job For Reconcile\").item.json.manual_x_post_id, \"https://x.com/\" + String($(\"Load Job For Reconcile\").item.json.account_handle || \"TheAIDispatcher\").replace(/^@/, \"\") + \"/status/\" + $(\"Load Job For Reconcile\").item.json.manual_x_post_id, $(\"Load Job For Reconcile\").item.json.expected_user_id, $(\"Load Job For Reconcile\").item.json.payload_hash] }}"
+        },
+        "query": "with rec as (\n  select * from dispatcher.complete_publish_job(\n    $1::bigint,\n    'PUBLISHED',\n    jsonb_build_array(jsonb_build_object(\n      'part_index', 0,\n      'x_post_id', $2,\n      'x_url', $3,\n      'x_account_id', $4,\n      'content_hash', $5\n    )),\n    null\n  )\n)\nselect\n  id as job_id,\n  draft_id,\n  state as final_state,\n  '✅ Recorded confirmed X post for Job #' || id || ' (Draft #' || draft_id || E')\\nX Post ID: ' || $2 || E'\\nURL: ' || $3 as notice_text\nfrom rec;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Notify Reconcile Manual Result",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        112
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Load Job For Reconcile\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const txt = $json.notice_text\n    || (\"ℹ️ No matching PUBLISH_UNKNOWN/MANUAL_PENDING job found (or invalid command syntax).\\nUsage:\\n• /reconcile <job_id>\\n• /reconcile <job_id> confirm_failed\\n• /reconcile <job_id> posted <numeric_x_post_id>\");\n  return String(txt).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Route Publish Mode",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        780,
+        384
+      ],
+      "parameters": {
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Claim Queued Job\").item.json.mode }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "dry_run"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "dry_run",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Claim Queued Job\").item.json.mode }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "manual"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Claim Queued Job\").item.json.is_fixture }}",
+                    "operator": {
+                      "operation": "false",
+                      "type": "boolean"
+                    },
+                    "rightValue": true
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                }
+              },
+              "outputKey": "manual",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Claim Queued Job\").item.json.mode }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "single_long"
+                  },
+                  {
+                    "leftValue": "={{ $(\"Claim Queued Job\").item.json.dry_run }}",
+                    "operator": {
+                      "operation": "false",
+                      "type": "boolean"
+                    },
+                    "rightValue": true
+                  },
+                  {
+                    "leftValue": "={{ $(\"Claim Queued Job\").item.json.publishing_enabled }}",
+                    "operator": {
+                      "operation": "true",
+                      "type": "boolean"
+                    },
+                    "rightValue": true
+                  },
+                  {
+                    "leftValue": "={{ $(\"Claim Queued Job\").item.json.is_fixture }}",
+                    "operator": {
+                      "operation": "false",
+                      "type": "boolean"
+                    },
+                    "rightValue": true
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                }
+              },
+              "outputKey": "live_single_long",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Mark Manual Pending",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1040,
+        448
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [$(\"Claim Queued Job\").item.json.job_id] }}"
+        },
+        "query": "select * from dispatcher.complete_publish_job(\n  $1::bigint,\n  'MANUAL_PENDING',\n  '[]'::jsonb,\n  null\n);"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Send Manual Copy Packet",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1280,
+        448
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Claim Queued Job\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const j = $(\"Claim Queued Job\").item.json;\n  const raw = \"📋 Manual Publish Ready — Draft #\" + j.draft_id + \" v\" + j.version + \" (Job #\" + j.job_id + \")\\nAccount: \" + j.account_id + \" | Hash: \" + String(j.payload_hash || \"\").slice(0, 12) + \"\\nCopy and post the exact text below, then record the X post ID with:\\n/reconcile \" + j.job_id + \" posted <x_post_id>\\n\\n\" + String(j.payload?.text || \"\");\n  return raw.slice(0, 3950).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Prepare Live Verification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        640
+      ],
+      "parameters": {
+        "jsCode": "const j = $(\"Claim Queued Job\").first().json;\n\nfunction canonicalJson(v) {\n  if (v === null || typeof v !== \"object\") return JSON.stringify(v);\n  if (Array.isArray(v)) return \"[\" + v.map(canonicalJson).join(\",\") + \"]\";\n  return \"{\" + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + \":\" + canonicalJson(v[k])).join(\",\") + \"}\";\n}\n\nfunction measureXText(s) {\n  const norm = String(s || \"\").normalize(\"NFC\");\n  const urls = norm.match(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi) || [];\n  const stripped = norm.replace(/https?:\\/\\/[^\\s<>()[\\]{}\"']+/gi, \"\");\n  let w = urls.length * 23;\n  for (const ch of stripped) {\n    const cp = ch.codePointAt(0);\n    if (cp === 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f)) continue;\n    w += (cp > 0xffff || (cp >= 0x2300 && cp <= 0x27bf) || (cp >= 0x2e80 && cp <= 0x9fff) || (cp >= 0xff00 && cp <= 0xffef)) ? 2 : 1;\n  }\n  return { weightedLength: w, urls };\n}\n\nconst payload = j.payload || {};\nconst text = String(payload.text || \"\").trim();\nconst m = measureXText(text);\nconst maxChars = Number(j.x_max_post_chars || 280);\nconst expectedUid = String(j.x_expected_user_id || \"\").trim();\nconst errors = [];\n\nif (j.dry_run !== false || j.publishing_enabled !== true) errors.push(\"Live kill switch active\");\nif (j.mode !== \"single_long\" || payload.mode !== \"single_long\") errors.push(\"Payload mode is not single_long\");\nif (j.is_fixture === true || j.version_is_fixture === true) errors.push(\"Fixture gate blocked live publish\");\nif (j.qa_passed !== true) errors.push(\"Draft version did not pass QA\");\nif (Number(j.restricted_event_count || 0) > 0) errors.push(\"Restricted or ineligible event detected\");\nif (!/^\\d{5,22}$/.test(expectedUid)) errors.push(\"x_expected_user_id is not configured/verified\");\nif (!text) errors.push(\"Approved payload text is empty\");\nif (!j.allow_links_in_body && m.urls.length > 0) errors.push(\"Links in main post body are disabled (ADR-005)\");\nif (m.weightedLength > maxChars) errors.push(\"Weighted length (\" + m.weightedLength + \") exceeds verified account limit (\" + maxChars + \" chars); refusing to auto-split into thread\");\n\nconst xReserveUsd = m.urls.length > 0 ? 0.22 : Number(j.x_reserve_per_post_usd || 0.02);\n\nreturn [{\n  json: {\n    pre_gates_ok: errors.length === 0,\n    pre_gate_errors: errors,\n    canonical_payload_json: canonicalJson(payload),\n    weighted_length: m.weightedLength,\n    url_count: m.urls.length,\n    max_post_chars: maxChars,\n    x_expected_user_id: expectedUid,\n    x_reserve_usd: Number(xReserveUsd.toFixed(4))\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Hash Live Payload",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        640
+      ],
+      "parameters": {
+        "action": "hash",
+        "binaryData": false,
+        "dataPropertyName": "recomputed_hash",
+        "encoding": "hex",
+        "type": "SHA256",
+        "value": "={{ $(\"Prepare Live Verification\").item.json.canonical_payload_json }}"
+      }
+    },
+    {
+      "name": "Check Hash & Reserve X Budget",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1488,
+        640
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Boolean($(\"Prepare Live Verification\").item.json.pre_gates_ok), String(($(\"Prepare Live Verification\").item.json.pre_gate_errors || []).join(\"; \")), $(\"Hash Live Payload\").item.json.recomputed_hash, $(\"Claim Queued Job\").item.json.payload_hash, Number($(\"Prepare Live Verification\").item.json.x_reserve_usd || 0.02)] }}"
+        },
+        "query": "with gate as (\n  select\n    ($1::boolean and $3 = $4) as gates_and_hash_ok,\n    case\n      when not $1::boolean then $2\n      when $3 <> $4 then 'Immutable payload SHA-256 hash mismatch before X write'\n      else null\n    end as gate_err\n), res as materialized (\n  select r.*\n  from gate g,\n  lateral dispatcher.reserve_provider_budget('x', '04 - Safe Publisher', null, $5::numeric, 5) r\n  where g.gates_and_hash_ok = true\n)\nselect\n  (g.gates_and_hash_ok and coalesce((select allowed from res limit 1), false)) as can_verify_x,\n  coalesce((select reservation_id from res limit 1), 0) as reservation_id,\n  case\n    when not g.gates_and_hash_ok then g.gate_err\n    when coalesce((select allowed from res limit 1), false) = false then 'X budget/concurrency gate blocked: ' || coalesce((select reason from res limit 1), 'unknown')\n    else null\n  end as block_reason,\n  coalesce((select provider_mtd_usd from res limit 1), 0) as x_mtd_usd,\n  coalesce((select provider_cap_usd from res limit 1), 5) as x_cap_usd,\n  coalesce((select total_mtd_usd from res limit 1), 0) as total_mtd_usd,\n  coalesce((select total_cap_usd from res limit 1), 30) as total_cap_usd\nfrom gate g;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Live Pre-Gates Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1712,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Check Hash & Reserve X Budget\").item.json.can_verify_x }}",
+              "operator": {
+                "operation": "true",
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "Verify Live X Identity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1936,
+        560
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        },
+        "url": "https://api.x.com/2/users/me?user.fields=id,name,username,verified,verified_type,subscription_type"
+      },
+      "notes": "Mandatory read-only /2/users/me check immediately before every live POST /2/tweets write.",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "oAuth2Api": {
+          "name": "X Dispatcher OAuth2"
+        }
+      }
+    },
+    {
+      "name": "Check Identity & Entitlement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        560
+      ],
+      "parameters": {
+        "jsCode": "const j = $(\"Claim Queued Job\").first().json;\nconst prep = $(\"Prepare Live Verification\").first().json;\nconst meResp = $(\"Verify Live X Identity\").first().json || {};\n\nconst statusCode = Number(meResp.statusCode || 0);\nconst data = meResp.body?.data || {};\nconst actualId = String(data.id || \"\");\nconst actualUsername = String(data.username || \"\");\nconst actualHandle = actualUsername ? (\"@\" + actualUsername) : \"\";\nconst expectedId = String(prep.x_expected_user_id || \"\").trim();\nconst expectedHandle = String(j.account_id || \"@TheAIDispatcher\").trim();\nconst subType = String(data.subscription_type || \"None\");\nconst verType = String(data.verified_type || \"none\");\n\nconst errs = [];\nif (statusCode !== 200 || !actualId) {\n  errs.push(\"X /2/users/me verification failed (HTTP \" + (statusCode || \"NET_ERR\") + \")\");\n} else {\n  if (actualId !== expectedId) {\n    errs.push(\"Account ID mismatch: token is \" + actualId + \" (\" + actualHandle + \"), expected \" + expectedId);\n  }\n  if (actualHandle.toLowerCase() !== expectedHandle.toLowerCase()) {\n    errs.push(\"Account handle mismatch: token is \" + actualHandle + \", expected \" + expectedHandle);\n  }\n  const hasLongForm = (subType && ![\"none\", \"free\"].includes(subType.toLowerCase()))\n    || (verType && verType.toLowerCase() !== \"none\")\n    || Boolean(j.x_long_form_verified);\n  if (Number(prep.weighted_length || 0) > 280 && !hasLongForm) {\n    errs.push(\"Long-form entitlement missing for \" + prep.weighted_length + \"-char post (subscription_type=\" + subType + \", verified_type=\" + verType + \")\");\n  }\n}\n\nreturn [{\n  json: {\n    identity_ok: errs.length === 0,\n    error_reason: errs.join(\"; \"),\n    read_billed: statusCode === 200 && Boolean(actualId),\n    x_user_id: actualId,\n    x_username: actualUsername,\n    subscription_type: subType,\n    verified_type: verType\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Identity & Entitlement OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2384,
+        560
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $(\"Check Identity & Entitlement\").item.json.identity_ok }}",
+              "operator": {
+                "operation": "true",
+                "type": "boolean"
+              },
+              "rightValue": true
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "Publish Post to X",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2608,
+        480
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "contentType": "json",
+        "genericAuthType": "oAuth2Api",
+        "jsonBody": "={{ JSON.stringify({ text: $(\"Claim Queued Job\").item.json.payload.text }) }}",
+        "method": "POST",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.x.com/2/tweets"
+      },
+      "notes": "Sends immutable approved payload to POST /2/tweets. NEVER auto-retried (retryOnFail=false) to prevent duplicate posts on ambiguous responses.",
+      "retryOnFail": false,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "oAuth2Api": {
+          "name": "X Dispatcher OAuth2"
+        }
+      }
+    },
+    {
+      "name": "Classify X API Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2832,
+        480
+      ],
+      "parameters": {
+        "jsCode": "const j = $(\"Claim Queued Job\").first().json;\nconst prep = $(\"Prepare Live Verification\").first().json;\nconst resv = $(\"Check Hash & Reserve X Budget\").first().json;\nconst idCheck = $(\"Check Identity & Entitlement\").first().json;\nconst resp = $(\"Publish Post to X\").first().json || {};\n\nconst statusCode = Number(resp.statusCode || 0);\nconst body = resp.body || {};\nconst postId = String(body?.data?.id || \"\").trim();\nconst hasValidId = /^\\d{10,22}$/.test(postId);\nconst handleNoAt = String(idCheck.x_username || j.account_id || \"TheAIDispatcher\").replace(/^@/, \"\");\nconst writePriceUsd = Number(prep.url_count || 0) > 0 ? 0.200 : 0.015;\nconst readPriceUsd = idCheck.read_billed ? 0.001 : 0;\n\nlet outcome = \"PUBLISH_UNKNOWN\";\nlet xUrl = \"\";\nlet sanitizedError = \"\";\nlet reservationState = \"RECONCILED\";\nlet billedWriteUsd = writePriceUsd;\n\nif ((statusCode === 201 || statusCode === 200) && hasValidId) {\n  outcome = \"PUBLISHED\";\n  xUrl = \"https://x.com/\" + handleNoAt + \"/status/\" + postId;\n  reservationState = \"RECONCILED\";\n  billedWriteUsd = writePriceUsd;\n} else if ([400, 401, 402, 403, 404, 422, 429].includes(statusCode)) {\n  outcome = \"FAILED\";\n  const detail = body?.detail || body?.title || body?.errors?.[0]?.message || resp?.error?.message || \"Request rejected\";\n  sanitizedError = (\"X API HTTP \" + statusCode + \": \" + String(detail)).slice(0, 300);\n  reservationState = \"RELEASED\";\n  billedWriteUsd = 0;\n} else {\n  outcome = \"PUBLISH_UNKNOWN\";\n  const detail = resp?.error?.message || resp?.message || body?.detail || body?.title || (\"HTTP \" + (statusCode || \"TIMEOUT_OR_NETWORK\"));\n  sanitizedError = (\"Ambiguous X write outcome (\" + String(detail) + \") — NOT auto-retried; run /reconcile \" + j.job_id).slice(0, 300);\n  reservationState = \"RECONCILED\";\n  billedWriteUsd = writePriceUsd;\n}\n\nconst totalCostUsd = Number((readPriceUsd + billedWriteUsd).toFixed(6));\n\nreturn [{\n  json: {\n    job_id: j.job_id,\n    draft_id: j.draft_id,\n    version: j.version,\n    series: j.series,\n    account_id: j.account_id,\n    x_user_id: idCheck.x_user_id,\n    payload_hash: j.payload_hash,\n    weighted_length: prep.weighted_length,\n    chat_id: j.chat_id,\n    reservation_id: Number(resv.reservation_id || 0),\n    reservation_state: reservationState,\n    outcome,\n    status_code: statusCode,\n    x_post_id: outcome === \"PUBLISHED\" ? postId : \"\",\n    x_url: xUrl,\n    sanitized_error: sanitizedError,\n    read_cost_usd: readPriceUsd,\n    write_cost_usd: billedWriteUsd,\n    total_cost_usd: totalCostUsd\n  }\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "name": "Record X Publish Outcome",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3056,
+        480
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Classify X API Response\").item.json.job_id || 0), $(\"Classify X API Response\").item.json.outcome, $(\"Classify X API Response\").item.json.x_post_id, $(\"Classify X API Response\").item.json.x_url, $(\"Classify X API Response\").item.json.x_user_id, $(\"Classify X API Response\").item.json.payload_hash, $(\"Classify X API Response\").item.json.sanitized_error, Number($(\"Classify X API Response\").item.json.reservation_id || 0), $(\"Classify X API Response\").item.json.reservation_state, Number($(\"Classify X API Response\").item.json.total_cost_usd || 0), Number($(\"Classify X API Response\").item.json.read_cost_usd || 0), Number($(\"Classify X API Response\").item.json.write_cost_usd || 0)] }}"
+        },
+        "query": "with resv_rec as materialized (\n  select *\n  from dispatcher.reconcile_provider_budget($8::bigint, $10::numeric, $9)\n  where $8::bigint > 0\n), log_read as materialized (\n  insert into dispatcher.usage_ledger (provider, model_or_tool, operation, tool_calls, cost_usd, is_estimated, rate_version)\n  select 'x', 'x-api-v2', 'users_me_precheck', 1, $11::numeric, false, '2026-12-x-v2'\n  where $11::numeric > 0\n  returning id\n), log_write as materialized (\n  insert into dispatcher.usage_ledger (provider, model_or_tool, operation, tool_calls, cost_usd, is_estimated, rate_version)\n  select 'x', 'x-api-v2', 'tweets_create', 1, $12::numeric, ($2 <> 'PUBLISHED'), '2026-12-x-v2'\n  where $12::numeric > 0\n  returning id\n), comp as (\n  select *\n  from dispatcher.complete_publish_job(\n    $1::bigint,\n    $2,\n    case\n      when $2 = 'PUBLISHED' then jsonb_build_array(jsonb_build_object(\n        'part_index', 0,\n        'x_post_id', $3,\n        'x_url', $4,\n        'x_account_id', $5,\n        'content_hash', $6\n      ))\n      else '[]'::jsonb\n    end,\n    nullif($7, '')\n  )\n)\nselect\n  comp.id as job_id,\n  comp.draft_id,\n  comp.state as final_state,\n  $3 as x_post_id,\n  $4 as x_url,\n  $10::numeric as total_cost_usd,\n  (select id from resv_rec limit 1) as reconciled_reservation_id,\n  (select id from log_read limit 1) as read_ledger_id,\n  (select id from log_write limit 1) as write_ledger_id\nfrom comp;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Send Live Publish Receipt",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3280,
+        480
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Classify X API Response\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const r = $(\"Classify X API Response\").item.json;\n  let raw = \"\";\n  if (r.outcome === \"PUBLISHED\") {\n    raw = \"🚀 LIVE Published on X — Draft #\" + r.draft_id + \" v\" + r.version\n      + \"\\nSeries: \" + r.series\n      + \"\\nAccount: \" + r.account_id + \" (ID \" + r.x_user_id + \")\"\n      + \"\\nX Post ID: \" + r.x_post_id\n      + \"\\nURL: \" + r.x_url\n      + \"\\nWeighted chars: \" + r.weighted_length\n      + \"\\nHash: \" + String(r.payload_hash || \"\").slice(0, 12)\n      + \"\\nX API cost: $\" + Number(r.total_cost_usd || 0).toFixed(4)\n      + \"\\nJob ID: #\" + r.job_id;\n  } else if (r.outcome === \"PUBLISH_UNKNOWN\") {\n    raw = \"🚨 PUBLISH_UNKNOWN — Operator Reconciliation Required!\\nDraft #\" + r.draft_id + \" v\" + r.version + \" (Job #\" + r.job_id + \")\"\n      + \"\\n\" + r.sanitized_error\n      + \"\\nNO automatic retry was attempted to avoid duplicate posts.\"\n      + \"\\nRun: /reconcile \" + r.job_id;\n  } else {\n    raw = \"⚠️ Live X Publish Rejected (No Post Created)\\nDraft #\" + r.draft_id + \" v\" + r.version + \" (Job #\" + r.job_id + \")\"\n      + \"\\nReason: \" + r.sanitized_error\n      + \"\\nX budget reservation released.\";\n  }\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
+    },
+    {
+      "name": "Fail Live Gate & Release Budget",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2608,
+        736
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [Number($(\"Claim Queued Job\").item.json.job_id || 0), Number($(\"Check Hash & Reserve X Budget\").item.json.reservation_id || 0), String($json.error_reason || $(\"Check Hash & Reserve X Budget\").item.json.block_reason || \"Live publish pre-gate blocked\"), Boolean($json.read_billed)] }}"
+        },
+        "query": "with resv_rel as materialized (\n  select *\n  from dispatcher.reconcile_provider_budget($2::bigint, case when $4::boolean then 0.001 else 0 end, 'RELEASED')\n  where $2::bigint > 0\n), log_read as materialized (\n  insert into dispatcher.usage_ledger (provider, model_or_tool, operation, tool_calls, cost_usd, is_estimated, rate_version)\n  select 'x', 'x-api-v2', 'users_me_precheck', 1, 0.001, false, '2026-12-x-v2'\n  where $4::boolean = true\n  returning id\n), comp as (\n  select *\n  from dispatcher.complete_publish_job(\n    $1::bigint,\n    'FAILED',\n    '[]'::jsonb,\n    left($3, 320)\n  )\n)\nselect\n  comp.id as job_id,\n  comp.draft_id,\n  comp.state as final_state,\n  left($3, 320) as reason,\n  (select id from resv_rel limit 1) as released_reservation_id,\n  (select id from log_read limit 1) as read_ledger_id\nfrom comp;"
+      },
+      "credentials": {
+        "postgres": {
+          "name": "Supabase Dispatcher Postgres"
+        }
+      }
+    },
+    {
+      "name": "Notify Live Gate Failure",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2832,
+        736
+      ],
+      "parameters": {
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "chatId": "={{ $(\"Claim Queued Job\").item.json.chat_id }}",
+        "operation": "sendMessage",
+        "resource": "message",
+        "text": "={{ (() => {\n  const j = $(\"Claim Queued Job\").item.json;\n  const f = $(\"Fail Live Gate & Release Budget\").item.json;\n  const raw = \"🛑 Live X Publish Blocked Pre-Call (Zero Tweet Written)\\nDraft #\" + j.draft_id + \" v\" + j.version + \" (Job #\" + j.job_id + \")\\nReason: \" + (f.reason || \"Pre-publish safety gate failed\");\n  return raw.replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n})() }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram Dispatcher Bot"
+        }
+      }
     }
   ],
   "connections": {
-    "When Called by Approval": {
-      "main": [
-        [
-          {
-            "node": "Claim Queued Job",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Claim Queued Job": {
-      "main": [
-        [
-          {
-            "node": "Dry Run Mode?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Dry Run Mode?": {
-      "main": [
-        [
-          {
-            "node": "Complete Dry Run Job",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Block Live Publish Gate",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Complete Dry Run Job": {
       "main": [
         [
@@ -281,11 +1172,356 @@
         ]
       ]
     },
+    "When Called by Approval": {
+      "main": [
+        [
+          {
+            "node": "Route Publisher Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Manual Publish Poll": {
       "main": [
         [
           {
+            "node": "Route Publisher Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Publisher Action": {
+      "main": [
+        [
+          {
+            "node": "Fetch X Account (/2/users/me)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Job For Reconcile",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Claim Queued Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch X Account (/2/users/me)": {
+      "main": [
+        [
+          {
+            "node": "Log & Return Account Verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Job For Reconcile": {
+      "main": [
+        [
+          {
+            "node": "Route Reconcile Path",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Reconcile Path": {
+      "main": [
+        [
+          {
+            "node": "Verify Account (Reconcile)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Reconcile Failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Manual X Post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Reconcile Manual Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Account (Reconcile)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Own Recent Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Own Recent Posts": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Reconcile Match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Reconcile Match": {
+      "main": [
+        [
+          {
+            "node": "Apply Reconcile Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Reconcile Result": {
+      "main": [
+        [
+          {
+            "node": "Notify Reconcile Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Reconcile Failed": {
+      "main": [
+        [
+          {
+            "node": "Notify Reconcile Manual Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Manual X Post": {
+      "main": [
+        [
+          {
+            "node": "Notify Reconcile Manual Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Queued Job": {
+      "main": [
+        [
+          {
+            "node": "Route Publish Mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Publish Mode": {
+      "main": [
+        [
+          {
+            "node": "Complete Dry Run Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Manual Pending",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Live Verification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Block Live Publish Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Manual Pending": {
+      "main": [
+        [
+          {
+            "node": "Send Manual Copy Packet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Live Verification": {
+      "main": [
+        [
+          {
+            "node": "Hash Live Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash Live Payload": {
+      "main": [
+        [
+          {
+            "node": "Check Hash & Reserve X Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Hash & Reserve X Budget": {
+      "main": [
+        [
+          {
+            "node": "Live Pre-Gates Passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Live Pre-Gates Passed?": {
+      "main": [
+        [
+          {
+            "node": "Verify Live X Identity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail Live Gate & Release Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Live X Identity": {
+      "main": [
+        [
+          {
+            "node": "Check Identity & Entitlement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Identity & Entitlement": {
+      "main": [
+        [
+          {
+            "node": "Identity & Entitlement OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Identity & Entitlement OK?": {
+      "main": [
+        [
+          {
+            "node": "Publish Post to X",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fail Live Gate & Release Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Post to X": {
+      "main": [
+        [
+          {
+            "node": "Classify X API Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify X API Response": {
+      "main": [
+        [
+          {
+            "node": "Record X Publish Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record X Publish Outcome": {
+      "main": [
+        [
+          {
+            "node": "Send Live Publish Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fail Live Gate & Release Budget": {
+      "main": [
+        [
+          {
+            "node": "Notify Live Gate Failure",
             "type": "main",
             "index": 0
           }

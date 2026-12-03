@@ -1,10 +1,13 @@
 # Build Status — The AI Dispatcher
 
-**Last Updated:** 2026-12-02  
-**Current Phase:** Milestone 4 (M4.1, M4.2 & M4.3) **COMPLETE** — Ready for Milestone 5 (Safe X Publishing)  
-**Live X Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`, `PUBLISH_MODE=dry_run`)  
-**Unattended Scheduling:** **ACTIVE** (`scheduling_enabled=true` on `06 - Editorial Scheduler`; next General: `Thu 2026-12-04 08:30 ET`; next Battle Labs: `Mon 2026-12-07 09:00 ET`; controllable via Telegram `/pause` & `/resume`)  
-**Active Production Editorial Routing (ADR-010 Option B):** Anthropic Claude — General AI News: `claude-opus-5-5` | AI Battle Labs: `claude-opus-5-5` | Telegram Revisions: `claude-sonnet-5-5` (`effort: "low"`, configurable via `dispatcher.runtime_config`)  
+**Last Updated:** 2026-12-03  
+**Current Phase:** Milestone 5 (Safe X Publishing) **IN PROGRESS — PRE-LIVE COMPLETE; ON INTENTIONAL OWNER HOLD DURING MANUAL ACCOUNT WARMUP & AGENT HANDOFF**  
+**Agent Handoff Reference:** See [docs/DEVELOPMENT_HANDOFF.md](docs/DEVELOPMENT_HANDOFF.md) for the complete technical handoff, live runtime verification, research engine deep-dive, and operational runbook.  
+**Live X Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`, `PUBLISH_MODE=dry_run`; Draft `#24` held — do **not** publish; run fresh research pass when ready)  
+**X Account & Entitlements:** `@TheAIDispatcher` (ID `2122420274880466944`) upgraded to **X Plus (\$8/month)**; **X Premium (\$30/month)** deferred until the account demonstrates sufficient promise. Live `/2/users/me` verified (`subscription_type: "Premium"`, `verified_type: "blue"`, `25,000`-char single long-form API posts unlocked); **\$10** prepaid X API credits (\$5 funded + \$5 bonus).  
+**Unattended Scheduling:** **PAUSED DURING M5 HOLD / TRANSITION** (`scheduling_enabled=false`, `schedule_general_enabled=false`, `schedule_battle_labs_enabled=false`; next General slot: `Fri 2026-12-04 08:30 ET`; next Battle Labs slot: `Mon 2026-12-07 09:00 ET`; manual testing & hourly maintenance remain active)  
+**Active Production Editorial Routing (ADR-010 Option B + Style Guide v3.0):** Anthropic Claude — General AI News: `claude-opus-5-5` (`general-writer:3.1.0`) | AI Battle Labs: `claude-opus-5-5` (`battle-writer:3.1.0`) | Telegram Revisions: `claude-sonnet-5-5` (`revision:2.1.0`, `effort: "low"`, configurable via `dispatcher.runtime_config`)  
+**Verification Suite:** `23/23` deterministic unit tests passing (`npm test`); secret scan clean (`npm run scan:secrets`).  
 **Research Architecture (Preserved):** Official Primary Feeds (`01`, 6h idle poll + pre-draft) + Isolated Grok Social Intelligence (`01b`, pre-draft with 90m reuse & Monday 168h overlap optimization, \$10/mo sub-cap) + Gemini `gemini-3.8-flash` non-grounded verifier
 
 ---
@@ -50,7 +53,7 @@
 - **Live End-to-End Operational Regression Results (`\$1.0359 / \$5.00` M4.3 incremental spend):**
   - **Unit Tests:** **20/20 passing** (`npm test`, including DST spring-forward/fall-back, year boundaries, and multi-week Battle Labs catch-up); secret scan clean (`npm run scan:secrets`).
   - **Telegram Controls (`T1`–`T4`):** `/status`, `/spend`, `/pause`, `/pause general`, `/resume general`, `/resume` live-verified; unauthorized sender ignored; duplicate `update_id` deduplicated; paused scheduler executed 0 runs (`\$0.0000`).
-  - **Scheduled Both Series + Overlap Reuse (`S1`–`S2`):** Single `06` tick executed `01` (`#25`, 168h, `\$0.0103`) + `01b` (`#26`, 168h Monday-overlap, `\$0.7062` xAI + `\$0.0171` Gemini) ONCE → drafted General `#17 v1` (`claude-opus-5-5`, 11 stories, 1,947 chars, `\$0.1084`, next due `Thu Dec 4 08:30 ET`) → Battle Labs `#18 v1` (`claude-opus-5-5`, 2 stories, 900 chars, `\$0.0486`, next due `Mon Dec 7 09:00 ET`) **100% reused `#25` & `#26` (0 duplicate research calls)**! Caught and fixed a Postgres lazy-CTE bug on `reconcile_provider_budget` and an empty-string `timestamptz` cast during testing; verified clean reconciliation (`resv #7`, `#8`, etc.).
+  - **Scheduled Both Series + Overlap Reuse (`S1`–`S2`):** Single `06` tick executed `01` (`#25`, 168h, `\$0.0103`) + `01b` (`#26`, 168h Monday-overlap, `\$0.7062` xAI + `\$0.0171` Gemini) ONCE → drafted General `#17 v1` (`claude-opus-5-5`, 11 stories, 1,947 chars, `\$0.1084`, next due `Fri Dec 4 08:30 ET`) → Battle Labs `#18 v1` (`claude-opus-5-5`, 2 stories, 900 chars, `\$0.0486`, next due `Mon Dec 7 09:00 ET`) **100% reused `#25` & `#26` (0 duplicate research calls)**! Caught and fixed a Postgres lazy-CTE bug on `reconcile_provider_budget` and an empty-string `timestamptz` cast during testing; verified clean reconciliation (`resv #7`, `#8`, etc.).
   - **Negative Guards (`S3`–`S5`):** Duplicate scheduled window (`#30`, `duplicate_window_draft`), quiet/insufficient news + 2-slot downtime catch-up (`#31`, `insufficient_events` + `uncoveredGap`), and monthly budget cap (`#34`, `total_monthly_budget_exceeded`) all skipped before Anthropic with `\$0.0000` spend.
   - **Bounded Retry & Failed-Revision Recovery (`R1`–`R2`):**
     - Live self-healing retry verified on `#18 v2` (Attempt 1 `106 > 104` chars failed QA → bounded retry 1/1 tightened to `94 < 105 ✓`, both attempts logged to `usage_ledger`, reservation `#8` reconciled at `\$0.054312`) and `#18 v3` (Attempt 1 empty-draft QA fail → self-healed on retry 1/1).
@@ -62,11 +65,13 @@
 
 ## Upcoming & Post-Launch Roadmap
 
-1. **Next Immediate Milestone — M5 (Safe X Publishing):**
-   - Verify `/2/users/me` vs. `X_EXPECTED_USER_ID`, check X API credits & Premium entitlement (decide single long-form vs. approved thread vs. manual fallback), execute owner-authorized live test post, validate `PUBLISH_UNKNOWN` reconciliation, and **retain published `x_post_id`, timestamps, and editorial metadata** from launch for M6 analytics.
-2. **M6 — Audience Growth, Engagement & Editorial Intelligence (Planned, Post-Launch):**
-   - Organic growth research, content format evaluation, n8n + Supabase X analytics pipeline (subject to verified API access/cost), post-level telemetry & experiments, weekly Telegram growth intelligence reports, human-approved editorial feedback loop, and exploratory **M6.6** (Grok Bot [prioritized], Meta Muse, and lightweight permission-restricted MCP interface).
-3. **M7 — Local Pilot & Cost Audit (Planned):**
+1. **Active Milestone — M5 (Safe X Publishing — Pre-Live Complete, Awaiting Final Post Approval):**
+   - Preflight, least-privilege OAuth 2.0 PKCE (`X Dispatcher OAuth2`), X Plus (\$8/mo) 25k long-form API entitlement verification, `04 - Safe Publisher` live integration (dry-run/live mode isolation, `PUBLISH_UNKNOWN` fail-closed reconciliation, launch metadata retention), Style Guide v3.0 pre-launch refinement, and negative-path `N1–N8` tests are complete.
+   - Remaining: explicit owner approval of final first live post, live publication & readback verification, final M5 docs/ADR-012/acceptance results, and GitHub commit/push.
+2. **M6 — Local Pilot & Cost Audit (Planned):**
    - >=2 real General digests + >=1 real Battle Labs cycle; measured `usage_ledger` report vs. \$15–\$30/mo envelope; `docs/OPERATIONS.md` & `docs/ACCEPTANCE_RESULTS.md`.
-4. **M8 — Production Migration (Deferred):**
+   - **Logged Future Research Quality Improvement (Backlog, not expanding M5):** During M5 pre-launch review (2026-12-02), `anthropic-delays-next-model-pretraining` and `hugging-face-fall-2026-state-of-open-source-report` were initially surfaced via secondary journalism (`techcrunch.com`, `aiholics.com`) even though canonical primary sources existed (`https://darioamodei.com/post/we-must-pace-the-frontier-part-2`, `https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026`). Track primary-source resolution / expanded first-party blog feeds as a future research quality improvement.
+3. **M7 — Production Migration & Deployment (Planned):**
    - Owner-approved VPS/host, HTTPS reverse proxy, Telegram webhook swap, backup/restore drill, disable local `06 - Editorial Scheduler` before cutover, dry-run verify on production before enabling live publishing.
+4. **M8 — Audience Growth, Engagement & Editorial Intelligence (Planned, Post-Launch):**
+   - Organic growth research, content format evaluation, n8n + Supabase X analytics pipeline (subject to verified API access/cost), post-level telemetry & experiments, weekly Telegram growth intelligence reports, human-approved editorial feedback loop, and exploratory **M8.6** (Grok Bot [prioritized], Meta Muse, and lightweight permission-restricted MCP interface).

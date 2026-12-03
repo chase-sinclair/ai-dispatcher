@@ -1,6 +1,7 @@
 {
-  "_notice": "Milestone 3B.3/3B.4 approved hybrid Grok social intelligence configuration. Mirrored into dispatcher.runtime_config for live n8n workflow 01b.",
-  "version": "2.0",
+  "_notice": "Grok social intelligence configuration. The live 01b workflow reads dispatcher.runtime_config.",
+  "version": "2.1",
+  "curated_search_enabled": false,
   "models": {
     "pass_a_curated": "grok-4.20-0309-non-reasoning",
     "pass_b_exploratory": "grok-4.20-0309-reasoning",
@@ -65,15 +66,6 @@
       "enabled": true
     },
     {
-      "handle": "OpenAIDevs",
-      "category": "official_lab",
-      "company": "OpenAI",
-      "role": "Official OpenAI Developers account",
-      "rationale": "API pricing, rate-limit, SDK, and model snapshot updates often posted only on X.",
-      "verified_at": "2026-12-01",
-      "enabled": true
-    },
-    {
       "handle": "AnthropicAI",
       "category": "official_lab",
       "company": "Anthropic",
@@ -119,6 +111,60 @@
       "enabled": true
     },
     {
+      "handle": "deepseek_ai",
+      "category": "official_lab",
+      "company": "Ecosystem",
+      "role": "Official DeepSeek account",
+      "rationale": "Model and open-weight releases, API availability, and release notes.",
+      "verified_at": "2026-12-03",
+      "enabled": true
+    },
+    {
+      "handle": "Alibaba_Qwen",
+      "category": "official_lab",
+      "company": "Ecosystem",
+      "role": "Official Alibaba Cloud Qwen account",
+      "rationale": "Qwen model, open-weight, and developer tooling announcements.",
+      "verified_at": "2026-12-03",
+      "enabled": true
+    },
+    {
+      "handle": "MistralAI",
+      "category": "official_lab",
+      "company": "Ecosystem",
+      "role": "Official Mistral AI account",
+      "rationale": "Mistral model, open-weight, and developer product announcements.",
+      "verified_at": "2026-12-03",
+      "enabled": true
+    },
+    {
+      "handle": "ArtificialAnlys",
+      "category": "benchmarker",
+      "company": "Ecosystem",
+      "role": "Artificial Analysis (Independent model benchmarking)",
+      "rationale": "Independent intelligence, throughput, latency, and pricing benchmarks across labs.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "lmarena_ai",
+      "category": "benchmarker",
+      "company": "Ecosystem",
+      "role": "LMArena / Chatbot Arena (Blind human-preference evals)",
+      "rationale": "Live blind Elo leaderboard shifts and new model arena entries.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
+      "handle": "EpochAIResearch",
+      "category": "benchmarker",
+      "company": "Ecosystem",
+      "role": "Epoch AI (Frontier benchmarks & compute research)",
+      "rationale": "Independent frontier math/science benchmarks, scaling data, and industry analyses.",
+      "verified_at": "2026-12-01",
+      "enabled": true
+    },
+    {
       "handle": "sama",
       "category": "executive",
       "company": "OpenAI",
@@ -128,29 +174,11 @@
       "enabled": true
     },
     {
-      "handle": "demishassabis",
-      "category": "executive",
-      "company": "Gemini",
-      "role": "Demis Hassabis (Google DeepMind CEO)",
-      "rationale": "Major frontier model milestones, science breakthroughs, and competitive positioning.",
-      "verified_at": "2026-12-01",
-      "enabled": true
-    },
-    {
       "handle": "OfficialLoganK",
       "category": "executive",
       "company": "Gemini",
       "role": "Logan Kilpatrick (Google AI Studio & Gemini API Product Lead)",
       "rationale": "Frequent real-time Gemini API pricing, rate limit, model update, and developer feedback replies.",
-      "verified_at": "2026-12-01",
-      "enabled": true
-    },
-    {
-      "handle": "karpathy",
-      "category": "researcher_builder",
-      "company": "Ecosystem",
-      "role": "Andrej Karpathy (AI researcher & builder)",
-      "rationale": "High-signal technical assessments of frontier models, coding workflows, and open-source tools.",
       "verified_at": "2026-12-01",
       "enabled": true
     },
@@ -173,48 +201,30 @@
       "enabled": true
     },
     {
-      "handle": "swyx",
+      "handle": "natolambert",
       "category": "researcher_builder",
       "company": "Ecosystem",
-      "role": "Shawn Wang (AI Engineer Summit / Latent Space)",
-      "rationale": "AI engineering trends, developer tooling debates, and ecosystem synthesis.",
-      "verified_at": "2026-12-01",
+      "role": "Nathan Lambert (Open model researcher and Interconnects author)",
+      "rationale": "Technical analysis of open models, post-training, and evaluations.",
+      "verified_at": "2026-12-03",
       "enabled": true
     },
     {
-      "handle": "ArtificialAnlys",
-      "category": "benchmarker",
+      "handle": "kimmonismus",
+      "category": "researcher_builder",
       "company": "Ecosystem",
-      "role": "Artificial Analysis (Independent model benchmarking)",
-      "rationale": "Independent intelligence, throughput, latency, and pricing benchmarks across labs.",
-      "verified_at": "2026-12-01",
+      "role": "Kim Isenberg (AI commentator and Superintelligence editor)",
+      "rationale": "AI industry commentary, interviews, and community discovery leads.",
+      "verified_at": "2026-12-03",
       "enabled": true
     },
     {
-      "handle": "lmarena_ai",
-      "category": "benchmarker",
+      "handle": "amir",
+      "category": "researcher_builder",
       "company": "Ecosystem",
-      "role": "LMArena / Chatbot Arena (Blind human-preference evals)",
-      "rationale": "Live blind Elo leaderboard shifts and new model arena entries.",
-      "verified_at": "2026-12-01",
-      "enabled": true
-    },
-    {
-      "handle": "METR_Evals",
-      "category": "benchmarker",
-      "company": "Ecosystem",
-      "role": "METR (Frontier autonomy & agent safety evaluations)",
-      "rationale": "Rigorous independent agentic task-horizon and frontier safety evaluation reports.",
-      "verified_at": "2026-12-01",
-      "enabled": true
-    },
-    {
-      "handle": "EpochAIResearch",
-      "category": "benchmarker",
-      "company": "Ecosystem",
-      "role": "Epoch AI (Frontier benchmarks & compute research)",
-      "rationale": "Independent frontier math/science benchmarks, scaling data, and industry analyses.",
-      "verified_at": "2026-12-01",
+      "role": "Amir Efrati (Co-executive editor at The Information)",
+      "rationale": "Timely reporting leads on AI labs, chips, and competitive developments.",
+      "verified_at": "2026-12-03",
       "enabled": true
     },
     {
@@ -223,15 +233,6 @@
       "company": "Ecosystem",
       "role": "Hugging Face (Open-weights hub)",
       "rationale": "Major open-weights model drops, datasets, and community benchmarks.",
-      "verified_at": "2026-12-01",
-      "enabled": true
-    },
-    {
-      "handle": "cline",
-      "category": "ecosystem_tooling",
-      "company": "Ecosystem",
-      "role": "Cline (Open-source coding agent)",
-      "rationale": "Front-line developer telemetry on agentic coding model quality, token burn, and API pricing.",
       "verified_at": "2026-12-01",
       "enabled": true
     }

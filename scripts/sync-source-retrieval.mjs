@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { boundedSourceGet } from '../src/bounded-source-get.mjs';
+import { publicationIndexFeed, sourceArticleAllowed, sourceArticleExcerpt } from '../src/publication-index.mjs';
 
 const file = new URL('../workflows/01-research-engine.json', import.meta.url);
 const registry = JSON.parse(readFileSync(new URL('../config/sources.json', import.meta.url)));
@@ -19,7 +20,8 @@ for (const name of ['Fetch Primary Feed', 'Aggregate & Dedup Feed Items']) {
   const urls = name === 'Fetch Primary Feed'
     ? '\nconst feedUrls = new Set(' + JSON.stringify(registry.sources.filter(source => source.rights_policy === 'public_primary').map(source => source.url)) + ');'
     : '';
-  node.parameters.jsCode = transport + urls + '\n' + boundedSourceGet.toString() + '\n' + code.slice(start);
+  const helpers = name === 'Fetch Primary Feed' ? [publicationIndexFeed] : [sourceArticleAllowed, sourceArticleExcerpt];
+  node.parameters.jsCode = [transport + urls, boundedSourceGet, ...helpers, code.slice(start)].join('\n');
 }
 const formatted = JSON.stringify(workflow, null, 2) + '\n';
 if (process.argv.includes('--check')) {

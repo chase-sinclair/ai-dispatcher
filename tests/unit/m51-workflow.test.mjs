@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { isIPv4 } from 'node:net';
 import { createRequire } from 'node:module';
 import { boundedSourceGet } from '../../src/bounded-source-get.mjs';
+import { publicationIndexFeed, sourceArticleAllowed, sourceArticleExcerpt } from '../../src/publication-index.mjs';
 
 const require = createRequire(import.meta.url);
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -97,6 +98,70 @@ test('official verifier rejects unknown dates and missing associations and keeps
   const valid = await assess({events:[event],skipped_items:[]});
   assert.equal(JSON.parse(valid.source_items_json)[0].status, 'PROCESSED');
   assert.deepEqual(JSON.parse(valid.evidence_json)[0].supported_claim_ids, ['synthetic-benchmark-c1']);
+});
+
+test('publisher indexes normalize dated first-party entries and reject unusable pages', () => {
+  const fixtures = [
+    ['anthropic-news', 'https://www.anthropic.com/news', '/news/report', 'Announcement',
+      '<article><a href="/news/report"><h2>Announcement</h2></a><time>Dec 2, 2026</time><p>Publisher excerpt</p></article>'],
+    ['anthropic-research', 'https://www.anthropic.com/research', '/research/report', 'Research',
+      '<li><h3><a href="/research/report">Research</a></h3><time>Dec 2, 2026</time><p>Publisher excerpt</p></li>'],
+    ['xai-news', 'https://spacexsi.com/news', '/news/report', 'Grok report',
+      '<li><time dateTime="2026-12-02">Dec 2, 2026</time><h2>Grok report</h2><a href="/news/report">Read it</a></li>'],
+    ['deepseek-news', 'https://www.deepseek.com/en/news/', '/en/news/report/', 'Report',
+      '<a href="/en/news/report/"><span>Dec 2, 2026</span><h3>Report</h3><p>Publisher excerpt</p></a>'],
+    ['metr-updates', 'https://metr.org/blog/', '/blog/2026-12-02-report/', 'Test & Results',
+      '<a href="/blog/2026-12-02-report/"><div class="card-title">Test &amp; Results</div><div class="card-date">Dec 2, 2026</div><div class="card-description">Publisher excerpt</div></a>'],
+  ];
+  for (const [id, base, path, title, card] of fixtures) {
+    const feed = publicationIndexFeed(id, base, card.repeat(2));
+    assert.equal(feed.match(/<item>/g).length, 1);
+    assert.ok(feed.includes('<link>' + new URL(path, base).href + '</link>'));
+    assert.ok(feed.includes('<title>' + title.replace('&', '&amp;') + '</title>'));
+    assert.match(feed, /<pubDate>2026-12-02T00:00:00.000Z<\/pubDate>/);
+    if (id !== 'xai-news') assert.match(feed, /<description>Publisher excerpt<\/description>/);
+    assert.throws(() => publicationIndexFeed(id, base, card.replace(path, '//unregistered.example/path')), /publication_index_empty/);
+  }
+  const originalText = 'The publisher describes the methodology, measurements, and limitations of its own model evaluation.';
+  assert.equal(sourceArticleExcerpt('xai-news', '<h1>Announcement</h1><p>' + originalText + '</p>', text => text), originalText);
+  assert.equal(sourceArticleAllowed('mistral-news', new URL('https://mistral.ai/news/test/')), true);
+  assert.equal(sourceArticleAllowed('mistral-news', new URL('https://example.org/news/test/')), false);
+});
+
+test('official aggregation filters routine noise before constructing the verifier prompt', async () => {
+  const flow = workflow('01-research-engine');
+  const sources = [
+    {source_id:'openai-codex-releases', name:'Codex', source_type:'github_releases'},
+    {source_id:'openai-news', name:'OpenAI', source_type:'rss'},
+    {source_id:'simon-willison', name:'Simon Willison', source_type:'atom'},
+    {source_id:'eff-ai', name:'EFF', source_type:'rss'},
+  ];
+  const pubDate = '2026-12-02T12:00:00Z';
+  const item = (title, link, category = '') => ({title, link, pubDate, category, description:'Publisher evidence. '.repeat(8)});
+  const feeds = [
+    [item('Codex alpha', 'https://github.com/openai/codex/releases/tag/rust-v0.175.0-alpha.27'),
+      item('Codex stable', 'https://github.com/openai/codex/releases/tag/rust-v0.175.0')],
+    [item('Customer profile', 'https://openai.com/business/customer-stories/acme/'),
+      item('Acme and OpenAI build a new tool', 'https://openai.com/business/customer-stories/acme-tool/'),
+      item('New business partnership', 'https://openai.com/index/acme-partnership/')],
+    [item('A new SQL playground', 'https://simonwillison.net/2026/Dec/2/sql/'),
+      item('Practical model testing', 'https://simonwillison.net/2026/Dec/2/test/', {$:{term:'llm'}})],
+    [item('Holiday merch for AI fans', 'https://www.eff.org/deeplinks/merch'),
+      item('AI accountability', 'https://www.eff.org/deeplinks/ai-accountability')],
+  ];
+  const sourceItems = sources.map(json => ({json}));
+  const data = {
+    'Start Run & Load Sources': {first: () => ({json:{window_start:'2026-12-02',window_end:'2026-12-03'}})},
+    'Prepare Source Requests': {all: () => sourceItems, itemMatching: index => sourceItems[index]},
+    'Fetch Primary Feed': {all: () => sources.map(() => ({json:{statusCode:200}}))},
+  };
+  const input = {all: () => feeds.map(item => ({json:{rss:{channel:{item}}}}))};
+  const [result] = await new AsyncFunction('$', '$input', 'require', js(flow, 'Aggregate & Dedup Feed Items'))(key => data[key], input, require);
+  assert.equal(result.json.stats.items_filtered_before_verification, 4);
+  assert.deepEqual(result.json.selected_items.map(item => item.title), [
+    'Codex stable', 'Acme and OpenAI build a new tool', 'New business partnership', 'Practical model testing', 'AI accountability',
+  ]);
+  assert.doesNotMatch(result.json.verifier_prompt, /Codex alpha|Customer profile|Holiday merch|SQL playground/);
 });
 
 test('synthetic restricted social markers stay outside editorial workflow output', async () => {

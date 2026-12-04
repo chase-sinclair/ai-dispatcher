@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 /**
- * Live primary-feed verification tool for Milestone 3.
- * Tests candidate or configured feed URLs with SSRF validation,
- * checks HTTP status, Content-Type, ETag/Last-Modified support,
- * and basic RSS/Atom entry parsing.
+ * Free connectivity and entry inspection for candidate feeds and configured sources.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { assertSafeExternalUrl } from './lib/url-canon.mjs';
+import { publicationIndexFeed } from '../src/publication-index.mjs';
 
 const CANDIDATE_FEEDS = [
   // OpenAI
@@ -73,13 +71,18 @@ function inspectXml(body) {
 
   const tag = isAtom ? 'entry' : 'item';
   const blocks = [...body.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi'))].map((m) => m[1]);
-  const first = blocks[0] || '';
+  const entryDate = /<(?:pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/(?:pubDate|published|updated|dc:date)>/i;
+  const dated = blocks.flatMap(block => {
+    const date = stripCdata(block.match(entryDate)?.[1]);
+    return Number.isFinite(Date.parse(date)) ? [{ block, date }] : [];
+  }).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  const first = dated[0]?.block || blocks[0] || '';
   const titleMatch = first.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const dateMatch = first.match(/<(?:pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/(?:pubDate|published|updated|dc:date)>/i);
   return {
     format: isAtom ? 'atom' : 'rss',
     count: blocks.length,
-    latestDate: dateMatch ? stripCdata(dateMatch[1]) : null,
+    dated: dated.length,
+    latestDate: dated[0]?.date || null,
     latestTitle: titleMatch ? stripCdata(titleMatch[1]).slice(0, 75) : null,
     altLinks: [],
   };
@@ -102,7 +105,10 @@ async function probe(feed) {
     clearTimeout(timer);
     assertSafeExternalUrl(res.url);
     const text = await res.text();
-    const parsed = res.ok ? inspectXml(text) : { format: 'error', count: 0, latestDate: null, latestTitle: null, altLinks: [] };
+    const isIndex = feed.source_type === 'publication_index';
+    const parsed = res.ok ? inspectXml(isIndex ? publicationIndexFeed(feed.source_id, feed.url, text) : text)
+      : { format: 'error', count: 0, latestDate: null, latestTitle: null, altLinks: [] };
+    if (res.ok && isIndex) parsed.format = 'dated index';
     return {
       source_id: feed.source_id,
       company: feed.company,
@@ -129,14 +135,16 @@ const useConfig = process.argv.includes('--config');
 let list = CANDIDATE_FEEDS;
 if (useConfig) {
   const cfg = JSON.parse(readFileSync(resolve(process.cwd(), 'config/sources.json'), 'utf8'));
+  const directTypes = new Set(['rss', 'atom', 'github_releases', 'arxiv', 'publication_index']);
   list = cfg.sources
-    .filter((s) => s.enabled && s.source_type !== 'x_search')
-    .map((s) => ({ source_id: s.source_id, company: (s.companies || []).join(','), url: s.url }));
+    .filter((s) => s.enabled && directTypes.has(s.source_type) && s.rights_policy === 'public_primary'
+      && ['fetch', 'summarize', 'cite_url'].every(operation => s.allowed_operations.includes(operation)))
+    .map((s) => ({ ...s, company: (s.companies || []).join(',') }));
 }
 
 const results = await Promise.all(list.map(probe));
 for (const r of results) {
-  const ok = r.status === 200 && (r.format === 'rss' || r.format === 'atom') && r.count > 0;
+  const ok = r.status === 200 && r.dated > 0;
   const mark = ok ? 'OK  ' : 'SKIP';
   const cond = [r.etag ? 'ETag' : '', r.last_modified ? 'LastMod' : ''].filter(Boolean).join('+') || 'none';
   console.log(

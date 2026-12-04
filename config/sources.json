@@ -1,6 +1,6 @@
 {
-  "_notice": "Verified primary-source registry (Milestone 3). Only live-verified official RSS/Atom/GitHub release feeds are enabled. Anthropic News, Meta AI Blog, and xAI News do not publish native official RSS feeds; their official GitHub releases / corporate feeds are enabled now, and isolated Grok x_search lead discovery remains disabled until enabled later.",
-  "version": "1.1",
+  "_notice": "Direct web source registry for bounded retrieval and evidence review. Disabled sources remain available for supplementary research.",
+  "version": "2.0",
   "sources": [
     {
       "source_id": "openai-news",
@@ -52,7 +52,7 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": true
+      "enabled": false
     },
     {
       "source_id": "google-ai-blog",
@@ -104,7 +104,7 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": true
+      "enabled": false
     },
     {
       "source_id": "meta-newsroom",
@@ -117,7 +117,7 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": true
+      "enabled": false
     },
     {
       "source_id": "xai-sdk-python-releases",
@@ -130,7 +130,7 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": true
+      "enabled": false
     },
     {
       "source_id": "huggingface-blog",
@@ -169,7 +169,7 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": true
+      "enabled": false
     },
     {
       "source_id": "ollama-releases",
@@ -182,7 +182,7 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": true
+      "enabled": false
     },
     {
       "source_id": "vllm-releases",
@@ -195,13 +195,143 @@
       "allowed_operations": ["fetch", "summarize", "cite_url"],
       "retention_days": 90,
       "fetch_interval_minutes": 360,
-      "enabled": true
+      "enabled": false
     },
     {
       "source_id": "pytorch-blog",
       "name": "PyTorch Blog",
       "source_type": "rss",
       "url": "https://pytorch.org/blog/feed/",
+      "companies": ["Ecosystem"],
+      "trust_tier": "primary_research",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "anthropic-news",
+      "name": "Anthropic News",
+      "source_type": "publication_index",
+      "url": "https://www.anthropic.com/news",
+      "companies": ["Anthropic"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "anthropic-research",
+      "name": "Anthropic Research",
+      "source_type": "publication_index",
+      "url": "https://www.anthropic.com/research",
+      "companies": ["Anthropic"],
+      "trust_tier": "primary_research",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "xai-news",
+      "name": "SpaceX Super Intelligence (Grok) News",
+      "source_type": "publication_index",
+      "url": "https://spacexsi.com/news",
+      "companies": ["Grok"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "deepseek-news",
+      "name": "DeepSeek Research & News",
+      "source_type": "publication_index",
+      "url": "https://www.deepseek.com/en/news/",
+      "companies": ["Ecosystem"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "qwen-research",
+      "name": "Alibaba Qwen Research",
+      "source_type": "rss",
+      "url": "https://qwen.ai/research/rss",
+      "companies": ["Ecosystem"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "mistral-news",
+      "name": "Mistral News",
+      "source_type": "rss",
+      "url": "https://mistral.ai/news/rss",
+      "companies": ["Ecosystem"],
+      "trust_tier": "official",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "metr-updates",
+      "name": "METR Updates",
+      "source_type": "publication_index",
+      "url": "https://metr.org/blog/",
+      "companies": ["Ecosystem"],
+      "trust_tier": "primary_research",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "epoch-ai",
+      "name": "Epoch AI Latest",
+      "source_type": "atom",
+      "url": "https://epoch.ai/atom.xml",
+      "companies": ["Ecosystem"],
+      "trust_tier": "primary_research",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "simon-willison",
+      "name": "Simon Willison Original Essays",
+      "source_type": "atom",
+      "url": "https://simonwillison.net/atom/entries/",
+      "companies": ["Ecosystem"],
+      "trust_tier": "primary_research",
+      "rights_policy": "public_primary",
+      "allowed_operations": ["fetch", "summarize", "cite_url"],
+      "retention_days": 90,
+      "fetch_interval_minutes": 360,
+      "enabled": true
+    },
+    {
+      "source_id": "eff-ai",
+      "name": "EFF Deeplinks (AI policy and accountability)",
+      "source_type": "rss",
+      "url": "https://www.eff.org/rss/updates.xml",
       "companies": ["Ecosystem"],
       "trust_tier": "primary_research",
       "rights_policy": "public_primary",

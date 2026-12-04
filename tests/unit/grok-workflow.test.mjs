@@ -78,14 +78,23 @@ const windowContext = {
   window_end: '2026-12-03T16:00:00Z',
 };
 
-test('the exploratory default bypasses the curated HTTP request and its billing checkpoint', () => {
-  const ctx = { ...windowContext, run_web_discovery: true };
+test('the exploratory default uses the broader industry brief and bypasses curated search', () => {
+  const ctx = { ...windowContext, run_web_discovery: true, config: {
+    grok_pass_b_focus_areas: config.pass_b_focus_areas,
+  } };
   const request = runNode('Build Pass A & B Requests', { 'Check Config & Reserve Budget': ctx });
   assert.equal(config.curated_search_enabled, false);
   assert.equal(request.run_curated, false);
   assert.equal(request.pass_a_payload, null);
   assert.equal(request.pass_b_payload.tools[0].allowed_x_handles, undefined);
   assert.equal(workflow.connections['Run Curated Pass?'].main[1][0].node, 'Checkpoint Grok b');
+  const [system, user] = request.pass_b_payload.input.map(message => message.content);
+  for (const focus of config.pass_b_focus_areas) assert.ok(system.includes(focus), focus);
+  assert.match(system, /widely discussed major industry news/);
+  assert.doesNotMatch(system + user, /smaller developers|especially original benchmarks/);
+  assert.match(user, /spanning the focus areas above/);
+  const migration = readFileSync(new URL('../../database/migrations/012_launch_editorial_focus.sql', import.meta.url), 'utf8');
+  assert.deepEqual(JSON.parse(migration.match(/'(\[[\s\S]*?\])'::jsonb/)[1]), config.pass_b_focus_areas);
 
   const auditResult = runNode('Audit X Leads & Plan Web Discovery', {
     'Check Config & Reserve Budget': ctx,

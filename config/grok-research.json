@@ -238,14 +238,16 @@
     }
   ],
   "pass_b_focus_areas": [
-    "Meaningful model releases, open-weights drops, and concrete capability improvements",
-    "Independent benchmarks, head-to-head comparisons, and real-world evals",
-    "Model performance regressions, stealth quality changes, or notable reliability bugs",
-    "Pricing changes, token consumption spikes, rate limits, and usage-limit shifts",
-    "Developer frustrations, workflow migrations, and standout positive reactions",
-    "Industry drama, leadership moves, policy/safety controversies, and legal/licensing disputes",
-    "Substantive independent open-source projects, tools, and technical demonstrations",
-    "Emerging AI research breakthroughs and major story follow-ups"
+    "The most consequential AI stories discussed on X in the window, across companies and categories",
+    "Major model releases, product launches, consumer applications, and concrete capability improvements",
+    "Funding, earnings, acquisitions, major partnerships, and competitive strategy",
+    "Chips, compute availability, data centers, energy, and export controls",
+    "Pricing, subscriptions, usage limits, rollout, and accessibility",
+    "Independent benchmarks, head-to-head comparisons, and real-world evaluations",
+    "Substantive community reactions, developer experiences, regressions, outages, and reliability issues",
+    "Meaningful research breakthroughs and open-weight model or ecosystem innovation",
+    "Industry controversies, leadership changes, lawsuits, regulation, and policy",
+    "Emerging competitors, international AI labs, and promising startups with concrete developments"
   ],
   "noise_exclusions": [
     "Generic self-promotion, SaaS wrapper ads, waitlist marketing, or affiliate threads",

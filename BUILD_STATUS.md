@@ -1,15 +1,18 @@
 # Build Status — The AI Dispatcher
 
-**Last Updated:** 2026-12-03  
-**Current Phase:** M5.1 pre-launch hardening checkpoint. The first automated publication remains on owner hold. See the [M5.1 handoff](docs/M5.1_HANDOFF.md) for validation, costs and release gates.
+**Last Updated:** 2026-12-04
+
+**Current Phase:** [Launch editorial configuration](docs/LAUNCH_EDITORIAL.md). The first fresh launch candidate awaits owner approval for paid research and drafting. The [M5.1 handoff](docs/M5.1_HANDOFF.md) records the earlier release-gate validation.
 **Agent Handoff Reference:** See [docs/DEVELOPMENT_HANDOFF.md](docs/DEVELOPMENT_HANDOFF.md) for the complete technical handoff, live runtime verification, research engine deep-dive, and operational runbook.  
 **Live X Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`, `PUBLISH_MODE=dry_run`; Draft `#24` held — do **not** publish; run fresh research pass when ready)  
 **X Account & Entitlements:** `@TheAIDispatcher` (ID `2122420274880466944`) upgraded to **X Plus (\$8/month)**; **X Premium (\$30/month)** deferred until the account demonstrates sufficient promise. Live `/2/users/me` verified (`subscription_type: "Premium"`, `verified_type: "blue"`, `25,000`-char single long-form API posts unlocked); **\$10** prepaid X API credits (\$5 funded + \$5 bonus).  
-**Unattended Scheduling:** **PAUSED DURING M5 HOLD / TRANSITION** (`scheduling_enabled=false`, `schedule_general_enabled=false`, `schedule_battle_labs_enabled=false`; next General slot: `Fri 2026-12-04 08:30 ET`; next Battle Labs slot: `Mon 2026-12-07 09:00 ET`; manual testing & hourly maintenance remain active)  
-**Active Production Editorial Routing (ADR-010 Option B + Style Guide v3.0):** Anthropic Claude — General AI News: `claude-opus-5-5` (`general-writer:3.1.0`) | AI Battle Labs: `claude-opus-5-5` (`battle-writer:3.1.0`) | Telegram Revisions: `claude-sonnet-5-5` (`revision:2.1.0`, `effort: "low"`, configurable via `dispatcher.runtime_config`)  
-**Verification Suite:** `29/29` deterministic tests plus isolated Postgres and n8n fixtures.
-**Runtime:** Migration 009 applied, all seven published graphs match the exports, and the CA-verified `dispatcher_n8n` database credential is bound to all 50 published Postgres nodes.
-**Research Architecture:** Bounded official feeds and Hugging Face article retrieval (`01`), non-grounded Flash verification and isolated Grok discovery (`01b`). Grok and independent background research are paused at this checkpoint. Social web-page verification remains contained.
+**Unattended Scheduling:** **PAUSED** (`scheduling_enabled=false`, `schedule_general_enabled=false`, `schedule_battle_labs_enabled=false`). The launch cadence is a manual pilot.
+
+**Active Editorial Routing (ADR-010 Option B and Style Guide v3.1):** General and Battle Labs use `claude-opus-5-5` (writer prompts `3.2.0`). Telegram revisions use `claude-sonnet-5-5` (`revision:2.2.0`). Both use configurable low effort.
+
+**Runtime:** Migration 012 broadens exploratory focus. The research request and editorial prompt changes are deployed in n8n.
+
+**Research Architecture:** Bounded direct feeds and publication indexes (`01`), Flash verification and exploratory-first Grok discovery (`01b`). Grok is paused pending approval for the launch edition. Curated search is opt-in and background research is paused.
 
 ---
 

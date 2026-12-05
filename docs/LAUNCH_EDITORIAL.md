@@ -19,4 +19,12 @@ Recorded exploratory requests, General Opus drafts and official verification bat
 
 ## Deferred
 
-Public edition numbering needs a sequence tied to published issues. Draft IDs also count other series and unpublished drafts. Profile changes and the first public post remain owner decisions. Opener and layout experiments, any automated schedule changes, additional sources or watchlist accounts, and automated comparison data or audience analytics are outside this launch pass. Battle Labs will be evaluated through its first normal edition.
+Public edition numbering needs a sequence tied to published issues. Draft IDs also count other series and unpublished drafts. The owner is keeping the current X account settings for the manual launch. Opener and layout experiments, any automated schedule changes, additional sources or watchlist accounts, and automated comparison data or audience analytics are outside this launch pass. Battle Labs will be evaluated through its first normal edition.
+
+## December 5 manual launch
+
+Draft #27 v4 passed QA with 10 stories and 1,801 weighted characters. The exact candidate is in Telegram message 140, with source notes in message 141. The owner will approve the dry-run rehearsal in Telegram and publish the edition manually on @TheAIDispatcher. The rehearsal and public post URL are pending.
+
+The publisher binds each approval to a single mode. A completed dry-run job closes its draft. The existing manual reconciliation command requires a `MANUAL_PENDING` job, so it cannot attach a public X post to a completed dry-run receipt. Record the verified public URL and post ID in this launch log when the owner supplies the URL. Keep the immutable rehearsal receipt.
+
+**M5 outstanding** — The first supervised live API publication and exact readback await clarification of X's automated-account requirements and separate owner authorization. Live API publishing and unattended editorial scheduling remain disabled.

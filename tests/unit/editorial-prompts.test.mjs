@@ -25,6 +25,7 @@ test('n8n sends the versioned prompt bodies on the existing Opus and Sonnet rout
   const end = '2026-12-07T05:00:00Z';
   for (const [series, action, prompt, model] of [
     ['general', 'generate', 'general-writer', 'claude-opus-5-5'],
+    ['general', 'revise', 'revision', 'claude-sonnet-5-5'],
     ['battle_labs', 'generate', 'battle-writer', 'claude-opus-5-5'],
     ['battle_labs', 'revise', 'revision', 'claude-sonnet-5-5'],
   ]) {
@@ -43,6 +44,50 @@ test('n8n sends the versioned prompt bodies on the existing Opus and Sonnet rout
   }
   assert.equal(buildPrompt({ series: 'battle_labs' }, '2026-12-07T04:59:00Z', end).window_label, 'Week of Nov 30');
   assert.equal(buildPrompt({ series: 'general' }, '2026-12-04T05:00:00Z', end).window_label, 'over the last few days');
+});
+
+test('General QA permits 12 mapped stories and rejects a thirteenth', () => {
+  const start = '2026-12-03T17:00:00Z';
+  const end = '2026-12-05T17:00:00Z';
+  const events = Array.from({ length: 13 }, (_, index) => ({
+    event_key: `event-${index}`,
+    version: 1,
+    verification_status: 'confirmed',
+    rights_status: 'permitted_primary',
+    claims: [{ id: `claim-${index}`, evidence_ids: [`source-${index}`] }],
+    evidence: [{ evidence_ref: `source-${index}`, rights_class: 'permitted_primary' }],
+  }));
+  const validate = new Function('$', flow.nodes.find(node => node.name === 'Validate Draft QA').parameters.jsCode);
+  const finalize = new Function('$', '$input', flow.nodes.find(node => node.name === 'Finalize QA Result').parameters.jsCode);
+
+  for (const [series, count, passed] of [['general', 12, true], ['general', 13, false], ['battle_labs', 13, true]]) {
+    const included = events.slice(0, count);
+    const draft = {
+      series,
+      window_start: start,
+      window_end: end,
+      text: included.map((_, index) => `Distinct story ${index + 1}`).join('\n\n'),
+      included_events: included.map(event => ({ event_id: event.event_key, version: event.version })),
+      claim_map: included.map((event, index) => ({
+        bullet: index + 1,
+        claim_ids: [event.claims[0].id],
+        evidence_ids: [event.evidence[0].evidence_ref],
+      })),
+    };
+    const response = { content: [{ type: 'text', text: JSON.stringify(draft) }], stop_reason: 'end_turn', usage: {} };
+    const data = {
+      'On Draft Request': { series },
+      'Load Context & Events': { events, window_start: start, window_end: end },
+      'Build Editorial Prompt': { series, window_start: start, window_end: end },
+      'Generate Draft with Anthropic': response,
+    };
+    const node = name => ({ first: () => ({ json: data[name] }) });
+    assert.equal(validateEditorialDraft(draft, { allowedEvents: events }).passed, passed);
+    data['Validate Draft QA'] = validate(node)[0].json;
+    assert.equal(data['Validate Draft QA'].qa_passed, passed);
+    const retry = { first: () => ({ json: { ...response, qa_phase: 'retry' } }) };
+    assert.equal(finalize(node, retry)[0].json.qa_passed, passed);
+  }
 });
 
 test('a labeled Battle Labs assessment uses the existing claim map and character limit', () => {

@@ -1,4 +1,4 @@
-# The AI Dispatcher — Permanent Editorial Style Guide (v3.1)
+# The AI Dispatcher — Permanent Editorial Style Guide (v3.2)
 
 > Permanent editorial standard for `@TheAIDispatcher` across *In Case You Missed AI*, *AI Battle Labs*, and Telegram interactive revisions.
 > **Scope:** Applies to public-facing editorial content on X only. Emojis remain fine in internal Telegram operational notices, draft headers, and inline approval buttons.
@@ -82,17 +82,18 @@ A compelling post with an ungrounded claim is a failure. These rules override al
 ## 5. Series Differentiation & Formats
 
 ### Series 1: *In Case You Missed AI* (`general`)
-- **Role:** A concise catch-up for AI-aware enthusiasts, professionals, business users, and developers.
-- **Story Selection:** Target **4–8 genuinely significant stories** (hard max 10). Choose items that matter to readers who use AI even if they do not write code. Normally include at most one developer-tool or SDK story that materially changes what people can do. Explain any exception for individually significant developments in a developer-heavy window in `coverage_warnings`.
-- **Length Envelope:** Roughly **800–2,000 characters** (hard cap 2,500 weighted X characters).
+- **Role:** A fast, high-density catch-up for AI-aware enthusiasts, professionals, business users, and developers.
+- **Story Selection:** Target **7–10 genuinely interesting stories** when the news supports it, with a hard maximum of 12. Use fewer in a quiet window. Choose items that matter to readers who use AI even if they do not write code. Normally include at most one consequential developer-tool or SDK story. Explain any exception in `coverage_warnings`.
+- **Length Envelope:** Roughly **1,000–2,200 characters** (hard cap 2,500 weighted X characters).
 - **Opening Line:** Clean, recognizable, and window-accurate:
   - Standard ~48–60h cycle: `In case you missed AI over the last 48 hours:`
   - Multi-day catch-up window: `In case you missed AI over the last few days:` or `In case you missed AI this week:`
 - **Body Layout:**
   - Zero emojis, zero hashtags, zero decorative symbols.
   - Lead immediately after the opener with the story of broadest reader interest. Make it clear in plain English within the first ~280 characters.
-  - Clean blank lines between stories; mix tight 1–2 sentence paragraphs with an occasional short paragraph + 2 supporting `- ` bullets where specs or takeaways genuinely warrant separation.
+  - Start each story with a punchy standalone sentence. Use blank lines between stories. Give major developments one or two short supporting `- ` lines when statistics, pricing, context or competitive implications warrant them. Keep simpler items to a single sentence.
   - Include selective technical details only when they add real context.
+  - Use `Rumor watch:` occasionally for timely speculation grounded in attributable, permitted evidence. Explain what was observed or reported, qualify any rumored name and omit guessed dates, specs and benchmarks. Flag the uncertainty in `coverage_warnings`.
   - Optionally end with one sentence labeled `Dispatcher's read:` when the facts already in the post support a substantive assessment.
 
 ### Series 2: *AI Battle Labs* (`battle_labs`)

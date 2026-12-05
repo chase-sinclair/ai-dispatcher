@@ -1,13 +1,13 @@
 # Editorial configuration for launch
 
-The December 4, 2026 launch pass adopts the approved editorial changes from Claude's pre-launch review.
+The December 5, 2026 launch configuration incorporates the final editorial review of the first edition.
 
 | Area | Launch configuration |
 | --- | --- |
 | Research | The existing 18 direct sources and 20-account curated watchlist. Exploratory Grok searches across X for major industry stories and less visible discoveries, including business, compute, consumer products, policy and international labs. Curated search remains opt-in. |
-| In Case You Missed AI | Writer 3.2.0 leads with the strongest broadly relevant story and normally limits developer-tool coverage to one consequential item. Keep the 4–8 story target and 800–2,000 character range. Use `Dispatcher's read:` when the facts support a useful closing assessment. |
+| In Case You Missed AI | Writer 3.3.0 targets 7–10 worthwhile stories in 1,000–2,200 characters, with a hard maximum of 12 stories and 2,500 weighted characters. Use standalone leads, blank lines and short hyphen-led context when useful. Favor broad relevance, normally limit developer-tool coverage to one item and occasionally include clearly labeled, sourced speculation. `Dispatcher's read:` is optional. |
 | AI Battle Labs | Writer 3.2.0 organizes the week around competitive shifts, fair comparisons, meaningful setbacks, a dimension-specific `Dispatcher's call:` and a specific next development to watch, as the evidence warrants. The header dates the week from the research start in Eastern Time. The writer packet flags events already published in General during the overlapping window so the writer can add analysis. |
-| Drafts and revisions | Opus 5.5 drafts both series. Sonnet 5.5 handles revisions. Revision 2.2.0 keeps labeled interpretations grounded in the facts that survive an edit. Evidence mapping, character caps, Telegram review, and spending controls govern both series. |
+| Drafts and revisions | Opus 5.5 drafts both series. Sonnet 5.5 handles revisions. Revision 2.3.0 carries the restored layout into General edits while preserving the Battle Labs format. Evidence mapping, character caps, Telegram review, and spending controls govern both series. |
 
 The manual publishing pilot is Tuesday, Thursday, and Saturday at 8:30 a.m. ET for In Case You Missed AI, and Monday at 9:00 a.m. ET for Battle Labs. Research timing follows evidence freshness. Live publishing and unattended scheduling are paused during the pilot.
 

@@ -122,6 +122,8 @@ export function validateEditorialDraft(draftOutput, context) {
 
   if (!Array.isArray(draftOutput.claim_map) || draftOutput.claim_map.length === 0) {
     errors.push('claim_map must be a non-empty array');
+  } else if (draftOutput.series === 'general' && draftOutput.claim_map.length > 12) {
+    errors.push('In Case You Missed AI exceeds the maximum of 12 stories');
   }
 
   if (errors.length > 0) {

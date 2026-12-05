@@ -4,6 +4,8 @@ Local-first, human-supervised AI editorial pipeline for **@TheAIDispatcher** on 
 
 **Promise:** Keep up with the AI industry in two minutes, without spending all day on X—through two recurring editorial series reviewed and explicitly approved on Telegram before anything is published.
 
+The first public edition launched manually on December 5, 2026. The project is in **M6 — Live Operations & Audience Growth** with live API publishing and unattended scheduling paused. See the [launch log](docs/LAUNCH_EDITORIAL.md#december-5-manual-launch).
+
 ## Quick Overview
 
 - **Series 1 — In Case You Missed AI:** Broad 48-hour AI digest every two calendar days at `08:30 America/New_York`.

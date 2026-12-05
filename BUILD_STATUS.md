@@ -1,18 +1,20 @@
 # Build Status — The AI Dispatcher
 
-**Last Updated:** 2026-12-04
+**Last Updated:** 2026-12-05
 
-**Current Phase:** [Launch editorial configuration](docs/LAUNCH_EDITORIAL.md). The first fresh launch candidate awaits owner approval for paid research and drafting. The [M5.1 handoff](docs/M5.1_HANDOFF.md) records the earlier release-gate validation.
+**Current Phase:** M6 — Live Operations & Audience Growth. The owner manually published the first public *In Case You Missed AI* edition on December 5 after Draft #27 v4 passed QA and its Telegram dry-run rehearsal succeeded. The [launch log](docs/LAUNCH_EDITORIAL.md#december-5-manual-launch) records the post and full-text comparison.
+
 **Agent Handoff Reference:** See [docs/DEVELOPMENT_HANDOFF.md](docs/DEVELOPMENT_HANDOFF.md) for the complete technical handoff, live runtime verification, research engine deep-dive, and operational runbook.  
-**Live X Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`, `PUBLISH_MODE=dry_run`; Draft `#24` held — do **not** publish; run fresh research pass when ready)  
+**Live X API Publishing:** **DISABLED** (`DRY_RUN=true`, `PUBLISHING_ENABLED=false`, `PUBLISH_MODE=dry_run`, `m51_supervised_job_id=null`). The supervised API test remains open under M5.
+
 **X Account & Entitlements:** `@TheAIDispatcher` (ID `2122420274880466944`) upgraded to **X Plus (\$8/month)**; **X Premium (\$30/month)** deferred until the account demonstrates sufficient promise. Live `/2/users/me` verified (`subscription_type: "Premium"`, `verified_type: "blue"`, `25,000`-char single long-form API posts unlocked); **\$10** prepaid X API credits (\$5 funded + \$5 bonus).  
 **Unattended Scheduling:** **PAUSED** (`scheduling_enabled=false`, `schedule_general_enabled=false`, `schedule_battle_labs_enabled=false`). The launch cadence is a manual pilot.
 
-**Active Editorial Routing (ADR-010 Option B and Style Guide v3.1):** General and Battle Labs use `claude-opus-5-5` (writer prompts `3.2.0`). Telegram revisions use `claude-sonnet-5-5` (`revision:2.2.0`). Both use configurable low effort.
+**Active Editorial Routing (ADR-010 Option B and Style Guide v3.2):** General and Battle Labs use `claude-opus-5-5` (writer prompts `3.3.0` and `3.2.0` respectively). Telegram revisions use `claude-sonnet-5-5` (`revision:2.3.0`). Both use configurable low effort.
 
 **Runtime:** Migration 012 broadens exploratory focus. The research request and editorial prompt changes are deployed in n8n.
 
-**Research Architecture:** Bounded direct feeds and publication indexes (`01`), Flash verification and exploratory-first Grok discovery (`01b`). Grok is paused pending approval for the launch edition. Curated search is opt-in and background research is paused.
+**Research Architecture:** 18 bounded direct feeds and publication indexes (`01`), Flash verification, and exploratory-first Grok discovery (`01b`). Run research during supervised editorial cycles. Curated search is opt-in and background research is paused.
 
 ---
 
@@ -69,11 +71,11 @@
 
 ## Upcoming & Post-Launch Roadmap
 
-1. **Active Milestone — M5 (Safe X Publishing — Pre-Live Complete, Awaiting Final Post Approval):**
-   - Preflight, least-privilege OAuth 2.0 PKCE (`X Dispatcher OAuth2`), X Plus (\$8/mo) 25k long-form API entitlement verification, `04 - Safe Publisher` live integration (dry-run/live mode isolation, `PUBLISH_UNKNOWN` fail-closed reconciliation, launch metadata retention), Style Guide v3.0 pre-launch refinement, and negative-path `N1–N8` tests are complete.
-   - Remaining: explicit owner approval of final first live post, live publication & readback verification, final M5 docs/ADR-012/acceptance results, and GitHub commit/push.
-2. **M6 — Local Pilot & Cost Audit (Planned):**
-   - >=2 real General digests + >=1 real Battle Labs cycle; measured `usage_ledger` report vs. \$15–\$30/mo envelope; `docs/OPERATIONS.md` & `docs/ACCEPTANCE_RESULTS.md`.
+1. **M5 — Safe X Publishing (One Test Outstanding)**
+   - Preflight and the launch Telegram rehearsal are complete. Draft #27 is terminal as `DRY_RUN_COMPLETE`, with one immutable receipt and no claimable publish job.
+   - The first supervised API write and exact readback await clarification of X's automated-account requirements and separate owner authorization.
+2. **M6 — Live Operations & Audience Growth (Active)**
+   - Continue the manual pilot through at least two General editions and one Battle Labs cycle. Use native X metrics and manual engagement to assess audience response. Track cost per useful story and per published edition against the $15 all-in monthly target and $20 planning ceiling.
    - **Logged Future Research Quality Improvement (Backlog, not expanding M5):** During M5 pre-launch review (2026-12-02), `anthropic-delays-next-model-pretraining` and `hugging-face-fall-2026-state-of-open-source-report` were initially surfaced via secondary journalism (`techcrunch.com`, `aiholics.com`) even though canonical primary sources existed (`https://darioamodei.com/post/we-must-pace-the-frontier-part-2`, `https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026`). Track primary-source resolution / expanded first-party blog feeds as a future research quality improvement.
 3. **M7 — Production Migration & Deployment (Planned):**
    - Owner-approved VPS/host, HTTPS reverse proxy, Telegram webhook swap, backup/restore drill, disable local `06 - Editorial Scheduler` before cutover, dry-run verify on production before enabling live publishing.

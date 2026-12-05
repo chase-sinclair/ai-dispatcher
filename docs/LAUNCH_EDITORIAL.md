@@ -23,8 +23,20 @@ Public edition numbering needs a sequence tied to published issues. Draft IDs al
 
 ## December 5 manual launch
 
-Draft #27 v4 passed QA with 10 stories and 1,801 weighted characters. The exact candidate is in Telegram message 140, with source notes in message 141. The owner will approve the dry-run rehearsal in Telegram and publish the edition manually on @TheAIDispatcher. The rehearsal and public post URL are pending.
+The owner manually published the first public *In Case You Missed AI* edition from Draft #27 v4. The approved draft passed QA with 10 stories and 1,801 weighted characters.
 
-The publisher binds each approval to a single mode. A completed dry-run job closes its draft. The existing manual reconciliation command requires a `MANUAL_PENDING` job, so it cannot attach a public X post to a completed dry-run receipt. Record the verified public URL and post ID in this launch log when the owner supplies the URL. Keep the immutable rehearsal receipt.
+| Launch record | Result |
+| --- | --- |
+| Public post | [@TheAIDispatcher, post `2129291225014378679`](https://x.com/TheAIDispatcher/status/2129291225014378679) |
+| Published | December 5, 2026 at 2:06:03 p.m. EST (`2026-12-05T19:06:03Z`), confirmed by X's public embed timestamp |
+| Account verification | The public post's handle and numeric account ID `2122420274880466944` matched the configured destination. |
+| Full-text verification | Two full-text fields on the public X page agreed. All wording, punctuation, and story order matched Draft #27 v4. The published opener lacks the one blank line between the cryptography headline and its supporting bullet. The character-for-character comparison therefore differed by one newline. |
+| Telegram rehearsal | The owner approved preview message 140. Publisher execution `422` completed successfully. Job `11` reached `DRY_RUN_COMPLETE` on December 5 at 2:04:03 p.m. EST. Immutable receipt `10` carries the approved payload hash and a null `x_post_id`. |
+| Duplicate protection | Draft #27 remains `DRY_RUN_COMPLETE`. Its approval token is consumed, the unique job constraint blocks a second job, and the publisher has zero queued or claimed jobs for the draft. |
+| Incremental cost | $0.00 for the rehearsal, manual publication, and public readback. December API spend remained $4.325039. |
+
+The manual reconciliation command requires a `MANUAL_PENDING` job. The public edition is recorded here, while the database retains the original immutable dry-run receipt.
 
 **M5 outstanding** — The first supervised live API publication and exact readback await clarification of X's automated-account requirements and separate owner authorization. Live API publishing and unattended editorial scheduling remain disabled.
+
+**M6 active** — Run the manual editorial pilot and use ordinary editions to measure audience response and cost. Use available native X metrics, monitor useful stories per dollar, and keep editorial approval and engagement human-led.

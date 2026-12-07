@@ -1,6 +1,6 @@
 # Editorial configuration for launch
 
-The December 5, 2026 launch configuration incorporates the final editorial review of the first edition.
+This records the December 5, 2026 launch configuration and publication. The current weekly cadence and editorial settings are in the [M6 operating guide](M6_EDITORIAL_OPERATIONS.md).
 
 | Area | Launch configuration |
 | --- | --- |

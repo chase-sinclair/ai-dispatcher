@@ -59,69 +59,33 @@ function addCalendarDays(year, month, day, deltaDays) {
   };
 }
 
-/**
- * Compute the next general digest due time: 2 local calendar days later at 08:30 America/New_York.
- */
-export function computeNextGeneralDue(currentDueDate, timeZone = DEFAULT_TZ) {
-  const p = getZonedParts(new Date(currentDueDate), timeZone);
-  const nextDay = addCalendarDays(p.year, p.month, p.day, 2);
-  return localWallTimeToUtc(nextDay.year, nextDay.month, nextDay.day, 8, 30, timeZone);
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const HOUR_MS = 3600000;
+
+export function computeEditorialWindow(series, cutoff, timeZone = DEFAULT_TZ) {
+  const end = new Date(cutoff);
+  let start = new Date(end.getTime() - (series === 'general' ? 72 : 168) * HOUR_MS);
+  if (series === 'weekend') {
+    const p = getZonedParts(end, timeZone);
+    const friday = addCalendarDays(p.year, p.month, p.day, -((WEEKDAYS.indexOf(p.weekday) + 2) % 7));
+    start = localWallTimeToUtc(friday.year, friday.month, friday.day, 0, 0, timeZone);
+  }
+  return { windowStart: start.toISOString(), windowEnd: end.toISOString() };
 }
 
-/**
- * Compute the general digest coverage window ending at `windowEndDate`:
- * 2 local calendar days earlier at the same local wall-clock time (handles 47h/49h across DST cleanly),
- * plus a 12-hour late-discovery lookback boundary.
- */
-export function computeGeneralWindow(windowEndDate, timeZone = DEFAULT_TZ) {
-  const end = new Date(windowEndDate);
-  const p = getZonedParts(end, timeZone);
-  const startDay = addCalendarDays(p.year, p.month, p.day, -2);
-  const windowStart = localWallTimeToUtc(startDay.year, startDay.month, startDay.day, p.hour, p.minute, timeZone);
-  const lateDiscoveryStart = new Date(windowStart.getTime() - 12 * 3600 * 1000);
-  return {
-    windowStart: windowStart.toISOString(),
-    windowEnd: end.toISOString(),
-    lateDiscoveryStart: lateDiscoveryStart.toISOString(),
-  };
+function nextWeeklyDue(dueDate, cadence, timeZone) {
+  const p = getZonedParts(dueDate, timeZone);
+  const weekday = WEEKDAYS.findIndex(day => cadence.day_of_week?.toLowerCase().startsWith(day.toLowerCase()));
+  const daysUntilNext = (weekday - WEEKDAYS.indexOf(p.weekday) + 7) % 7;
+  const next = addCalendarDays(p.year, p.month, p.day, weekday < 0 ? 7 : daysUntilNext || 7);
+  const [hour, minute] = cadence.local_time?.split(':').map(Number) ?? [p.hour, p.minute];
+  return localWallTimeToUtc(next.year, next.month, next.day, hour, minute, timeZone);
 }
 
-/**
- * Compute AI Battle Labs half-open weekly window:
- * [previous Monday 00:00 local, current Monday 00:00 local).
- */
-export function computeBattleLabsWindow(referenceDate, timeZone = DEFAULT_TZ) {
-  const ref = new Date(referenceDate);
-  const p = getZonedParts(ref, timeZone);
-  const weekdayOffset = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[p.weekday];
-  const currentMonday = addCalendarDays(p.year, p.month, p.day, -weekdayOffset);
-  const prevMonday = addCalendarDays(currentMonday.year, currentMonday.month, currentMonday.day, -7);
-
-  const windowStart = localWallTimeToUtc(prevMonday.year, prevMonday.month, prevMonday.day, 0, 0, timeZone);
-  const windowEnd = localWallTimeToUtc(currentMonday.year, currentMonday.month, currentMonday.day, 0, 0, timeZone);
-  const nextDue = localWallTimeToUtc(
-    ...Object.values(addCalendarDays(currentMonday.year, currentMonday.month, currentMonday.day, 7)),
-    9,
-    0,
-    timeZone
-  );
-
-  return {
-    windowStart: windowStart.toISOString(),
-    windowEnd: windowEnd.toISOString(),
-    nextDueAt: nextDue.toISOString(),
-  };
-}
-
-/**
- * Laptop-sleep catch-up evaluator:
- * If one or more scheduled slots were missed while offline, catches up AT MOST ONE
- * most-recent window, advances next_due_at into the future, and flags any skipped gap.
- */
-export function evaluateDueSchedule({ series, nextDueAt, now = new Date(), timeZone = DEFAULT_TZ }) {
+/** Catch up at most one edition per series and preserve its configured local time across DST. */
+export function evaluateDueSchedule({ series, nextDueAt, cadence = {}, now = new Date(), timeZone = DEFAULT_TZ }) {
   const nowDate = new Date(now);
   const dueDate = new Date(nextDueAt);
-
   if (nowDate < dueDate) {
     return { isDue: false, skippedCount: 0, uncoveredGap: null, nextDueAt: dueDate.toISOString() };
   }
@@ -129,97 +93,46 @@ export function evaluateDueSchedule({ series, nextDueAt, now = new Date(), timeZ
   let cursor = dueDate;
   let lastDue = dueDate;
   let dueCount = 0;
-
-  while (cursor <= nowDate && dueCount < 100) {
+  while (cursor <= nowDate) {
     lastDue = cursor;
     dueCount += 1;
-    if (series === 'general') {
-      cursor = computeNextGeneralDue(cursor, timeZone);
-    } else {
-      const p = getZonedParts(cursor, timeZone);
-      const nextMon = addCalendarDays(p.year, p.month, p.day, 7);
-      cursor = localWallTimeToUtc(nextMon.year, nextMon.month, nextMon.day, 9, 0, timeZone);
-    }
+    cursor = nextWeeklyDue(cursor, cadence, timeZone);
   }
 
-  const window =
-    series === 'general'
-      ? computeGeneralWindow(lastDue, timeZone)
-      : computeBattleLabsWindow(lastDue, timeZone);
-
+  const window = computeEditorialWindow(series, lastDue, timeZone);
   const skippedCount = Math.max(0, dueCount - 1);
-  const uncoveredGap =
-    skippedCount > 0
-      ? {
-          firstMissedDueAt: dueDate.toISOString(),
-          catchupWindowStart: window.windowStart,
-          missedRuns: skippedCount,
-        }
-      : null;
-
   return {
     isDue: true,
-    windowStart: window.windowStart,
-    windowEnd: window.windowEnd,
-    lateDiscoveryStart: window.lateDiscoveryStart ?? null,
+    ...window,
     skippedCount,
-    uncoveredGap,
+    uncoveredGap: skippedCount > 0 ? {
+      firstMissedDueAt: dueDate.toISOString(),
+      catchupWindowStart: window.windowStart,
+      missedRuns: skippedCount,
+    } : null,
     nextDueAt: cursor.toISOString(),
   };
 }
 
-/**
- * Compute the exact research lookback hours and coverage boundaries required for a
- * scheduled editorial slot — including Monday General/Battle Labs overlap and
- * downtime catch-up. Ensures research reuse verifies actual window coverage
- * ([run.window_start, run.window_end] covers [requiredStart, requiredEnd]),
- * not just a recent run of sufficient duration.
- */
+/** Compute bounded provider lookbacks, including the time elapsed since a missed cutoff. */
 export function computeRequiredResearchCoverage({
-  series,
   windowStart,
   windowEnd,
-  lateDiscoveryStart = null,
   now = new Date(),
-  overlappingBattleWindowStart = null,
   maxOfficialHours = 336,
   maxGrokHours = 240,
-  minOfficialHours = 168,
-  minGrokHours = 48,
 }) {
-  const nowMs = Date.parse(new Date(now).toISOString());
-  const winStartMs = Date.parse(windowStart);
-  const winEndMs = Date.parse(windowEnd);
-  const lateStartMs = lateDiscoveryStart ? Date.parse(lateDiscoveryStart) : winStartMs;
-  const overlapStartMs = overlappingBattleWindowStart ? Date.parse(overlappingBattleWindowStart) : null;
-
-  const rawOfficialStartMs = overlapStartMs !== null ? Math.min(lateStartMs, overlapStartMs) : lateStartMs;
-  const rawGrokStartMs = overlapStartMs !== null ? Math.min(winStartMs, overlapStartMs) : winStartMs;
-
-  const rawOfficialHours = Math.ceil(Math.max(0, nowMs - rawOfficialStartMs) / 3600000) + 1;
-  const rawGrokHours = Math.ceil(Math.max(0, nowMs - rawGrokStartMs) / 3600000) + 1;
-
-  const officialWindowHours = Math.min(maxOfficialHours, Math.max(minOfficialHours, rawOfficialHours));
-  const grokWindowHours = Math.min(maxGrokHours, Math.max(minGrokHours, rawGrokHours));
-
-  const grokCapped = rawGrokHours > maxGrokHours;
-  const officialCapped = rawOfficialHours > maxOfficialHours;
-
-  // Effective required start respects the bounded lookback ceiling so a freshly-completed
-  // max-window catch-up run is still reusable without redundant re-runs.
-  const effectiveOfficialStartMs = Math.max(rawOfficialStartMs, nowMs - maxOfficialHours * 3600000);
-  const effectiveGrokStartMs = Math.max(rawGrokStartMs, nowMs - maxGrokHours * 3600000);
-
+  const nowMs = new Date(now).getTime();
+  const startMs = Date.parse(windowStart);
+  const rawHours = Math.ceil(Math.max(0, nowMs - startMs) / HOUR_MS) + 1;
   return {
-    series,
-    officialWindowHours,
-    grokWindowHours,
-    officialRequiredStart: new Date(effectiveOfficialStartMs).toISOString(),
-    officialRequiredEnd: new Date(winEndMs).toISOString(),
-    grokRequiredStart: new Date(effectiveGrokStartMs).toISOString(),
-    grokRequiredEnd: new Date(winEndMs).toISOString(),
-    officialCapped,
-    grokCapped,
+    officialWindowHours: Math.min(maxOfficialHours, Math.max(168, rawHours)),
+    grokWindowHours: Math.min(maxGrokHours, Math.max(48, rawHours)),
+    officialRequiredStart: new Date(Math.max(startMs, nowMs - maxOfficialHours * HOUR_MS)).toISOString(),
+    grokRequiredStart: new Date(Math.max(startMs, nowMs - maxGrokHours * HOUR_MS)).toISOString(),
+    officialRequiredEnd: windowEnd,
+    grokRequiredEnd: windowEnd,
+    grokCapped: rawHours > maxGrokHours,
   };
 }
 

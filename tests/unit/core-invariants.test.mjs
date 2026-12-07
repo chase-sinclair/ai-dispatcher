@@ -9,8 +9,7 @@ import { assertSafeExternalUrl, canonicalizeUrl } from '../../scripts/lib/url-ca
 import { validateEditorialDraft, parseRequestedCharLimit } from '../../scripts/lib/qa-validator.mjs';
 import {
   localWallTimeToUtc,
-  computeGeneralWindow,
-  computeBattleLabsWindow,
+  computeEditorialWindow,
   evaluateDueSchedule,
   computeRequiredResearchCoverage,
   isResearchRunReusable,
@@ -48,7 +47,7 @@ test('Canonical payload hashing is deterministic regardless of key insertion ord
     series: 'general',
     mode: 'dry_run',
     destinationAccount: '@TheAIDispatcher',
-    text: 'In case you missed AI:\n\n🚨 Lab A shipped Coder v2.',
+    text: 'In case you missed AI:\n\nLab A shipped Coder v2.',
   });
   const p2 = {
     text: p1.text,
@@ -66,7 +65,7 @@ test('Canonical payload hashing is deterministic regardless of key insertion ord
     series: 'general',
     mode: 'dry_run',
     destinationAccount: '@TheAIDispatcher',
-    text: 'In case you missed AI:\n\n🚨 Lab A shipped Coder v2!',
+    text: 'In case you missed AI:\n\nLab A shipped Coder v2!',
   });
   assert.notEqual(hashPayload(p1), hashPayload(modified));
 });
@@ -103,12 +102,12 @@ test('Editorial QA passes grounded fixture draft in fixture mode and blocks fixt
     text: [
       'In case you missed AI over the last 48 hours:',
       '',
-      '🚨 Lab A shipped Coder v2 for repository-level coding tasks.',
+      'Lab A shipped Coder v2 for repository-level coding tasks.',
       '  - Published tests show gains, though independent results are still early.',
       '',
-      '🍿 Lab B tightened peak usage limits, drawing pushback from some developers.',
+      'Lab B tightened peak usage limits, drawing pushback from some developers.',
       '',
-      '💸 Lab C cut Fast Model API prices by 35%.',
+      'Lab C cut Fast Model API prices by 35%.',
       '',
       'What did I miss?',
     ].join('\n'),
@@ -168,31 +167,16 @@ test('Editorial QA fails closed on invented citations, rumors, body URLs, duplic
   assert.ok(res.errors.some((e) => e.includes('suspicious instruction-like residue')));
 });
 
-test('Schedule calculator handles DST spring-forward, month boundaries, and laptop sleep catch-up', () => {
-  // Spring-forward in America/New_York: 2026-03-08 02:00 -> 03:00 (EST -05:00 to EDT -04:00)
-  // General due on 2026-03-09 08:30 EDT (= 12:30Z); window start 2 days prior is 2026-03-07 08:30 EST (= 13:30Z -> 47h exact!)
-  const mar9Due = localWallTimeToUtc(2026, 3, 9, 8, 30, 'America/New_York');
-  assert.equal(mar9Due.toISOString(), '2026-03-09T12:30:00.000Z');
-  const dstWindow = computeGeneralWindow(mar9Due, 'America/New_York');
-  assert.equal(dstWindow.windowStart, '2026-03-07T13:30:00.000Z');
-  assert.equal(dstWindow.windowEnd, '2026-03-09T12:30:00.000Z');
-
-  // Battle Labs on Monday 2026-12-07 09:00 EST -> window is [Nov 30 00:00 EST, Dec 7 00:00 EST) (crosses month boundary!)
-  const monDec7 = localWallTimeToUtc(2026, 12, 7, 9, 0, 'America/New_York');
-  const battle = computeBattleLabsWindow(monDec7, 'America/New_York');
-  assert.equal(battle.windowStart, '2026-11-30T05:00:00.000Z');
-  assert.equal(battle.windowEnd, '2026-12-07T05:00:00.000Z');
-  assert.equal(battle.nextDueAt, '2026-12-14T14:00:00.000Z');
-
-  // Laptop asleep for 5 days (missed 2 scheduled general runs -> catches up ONLY 1 latest window and flags gap!)
-  const dueDec1 = localWallTimeToUtc(2026, 12, 1, 8, 30, 'America/New_York');
-  const wokeDec6 = localWallTimeToUtc(2026, 12, 6, 10, 0, 'America/New_York');
-  const catchup = evaluateDueSchedule({ series: 'general', nextDueAt: dueDec1, now: wokeDec6 });
-  assert.equal(catchup.isDue, true);
-  assert.equal(catchup.skippedCount, 2); // Dec 1 and Dec 3 skipped; catches up Dec 5 window only
-  assert.equal(catchup.windowEnd, localWallTimeToUtc(2026, 12, 5, 8, 30, 'America/New_York').toISOString());
-  assert.equal(catchup.nextDueAt, localWallTimeToUtc(2026, 12, 7, 8, 30, 'America/New_York').toISOString());
-  assert.ok(catchup.uncoveredGap !== null);
+test('Weekend starts at Friday midnight ET, and General preserves 72 elapsed hours over DST', () => {
+  const monday = localWallTimeToUtc(2026, 3, 9, 8, 30);
+  assert.deepEqual(computeEditorialWindow('weekend', monday), {
+    windowStart: '2026-03-06T05:00:00.000Z',
+    windowEnd: '2026-03-09T12:30:00.000Z',
+  });
+  assert.equal(computeEditorialWindow('general', monday).windowStart, '2026-03-06T12:30:00.000Z');
+  const fallMonday = localWallTimeToUtc(2026, 11, 2, 8, 30);
+  assert.equal(computeEditorialWindow('weekend', fallMonday).windowStart, '2026-10-30T04:00:00.000Z');
+  assert.equal(computeEditorialWindow('general', fallMonday).windowStart, '2026-10-30T13:30:00.000Z');
 });
 
 test('parseRequestedCharLimit extracts strict and inclusive character caps and ignores non-limit numbers', () => {
@@ -240,12 +224,12 @@ test('Editorial QA programmatically enforces explicit revision character-limit r
     text: [
       'In case you missed AI over the last 48 hours:',
       '',
-      '🚨 Lab A shipped Coder v2 for repository-level coding tasks.',
+      'Lab A shipped Coder v2 for repository-level coding tasks.',
       '– Published tests show gains, though independent results are still early.',
       '',
-      '🍿 Lab B tightened peak usage limits, drawing pushback from some developers.',
+      'Lab B tightened peak usage limits, drawing pushback from some developers.',
       '',
-      '💸 Lab C cut Fast Model API prices by 35%.',
+      'Lab C cut Fast Model API prices by 35%.',
     ].join('\n'),
     included_events: [
       { event_id: 'fixture:lab-a:coder-v2:release:2026-11-29', version: 1 },
@@ -277,145 +261,44 @@ test('Editorial QA programmatically enforces explicit revision character-limit r
   assert.equal(withinLimit.passed, true, `Unexpected QA errors: ${withinLimit.errors.join('; ')}`);
 });
 
-test('Schedule calculator handles DST fall-back, year boundaries, and Battle Labs multi-week catch-up', () => {
-  // Fall-back in America/New_York: 2026-11-01 02:00 EDT -> 01:00 EST (EDT -04:00 to EST -05:00)
-  // General due on 2026-11-02 08:30 EST (= 13:30Z); window start 2 days prior is 2026-10-31 08:30 EDT (= 12:30Z -> 49h exact!)
-  const nov2Due = localWallTimeToUtc(2026, 11, 2, 8, 30, 'America/New_York');
-  assert.equal(nov2Due.toISOString(), '2026-11-02T13:30:00.000Z');
-  const fallWindow = computeGeneralWindow(nov2Due, 'America/New_York');
-  assert.equal(fallWindow.windowStart, '2026-10-31T12:30:00.000Z');
-  assert.equal(fallWindow.windowEnd, '2026-11-02T13:30:00.000Z');
-  const fallSpanHours = (Date.parse(fallWindow.windowEnd) - Date.parse(fallWindow.windowStart)) / (3600 * 1000);
-  assert.equal(fallSpanHours, 49);
-
-  // Battle Labs on Monday 2026-11-02 09:00 EST -> [Oct 26 00:00 EDT (04:00Z), Nov 2 00:00 EST (05:00Z)) = 169h exact
-  const nov2Battle = computeBattleLabsWindow(localWallTimeToUtc(2026, 11, 2, 9, 0, 'America/New_York'), 'America/New_York');
-  assert.equal(nov2Battle.windowStart, '2026-10-26T04:00:00.000Z');
-  assert.equal(nov2Battle.windowEnd, '2026-11-02T05:00:00.000Z');
-  assert.equal(nov2Battle.nextDueAt, '2026-11-09T14:00:00.000Z');
-
-  // Year boundary: General due Dec 31 2026 08:30 EST -> next due Jan 2 2027 08:30 EST
-  const dec31Due = localWallTimeToUtc(2026, 12, 31, 8, 30, 'America/New_York');
-  const jan1Check = evaluateDueSchedule({
-    series: 'general',
-    nextDueAt: dec31Due,
-    now: localWallTimeToUtc(2027, 1, 1, 12, 0, 'America/New_York'),
+test('Weekly recurrences preserve configured ET cutoff across DST, catch-up and year boundaries', () => {
+  const friday = localWallTimeToUtc(2026, 10, 30, 9, 0);
+  const next = evaluateDueSchedule({
+    series: 'battle_labs', nextDueAt: friday, now: friday,
+    cadence: { day_of_week: 'FRIDAY', local_time: '09:00' },
   });
-  assert.equal(jan1Check.isDue, true);
-  assert.equal(jan1Check.skippedCount, 0);
-  assert.equal(jan1Check.nextDueAt, localWallTimeToUtc(2027, 1, 2, 8, 30, 'America/New_York').toISOString());
-
-  // Battle Labs missed 3 Mondays (asleep Dec 7 -> Dec 22): catches up ONLY Dec 21 window and flags 2 skipped Mondays
-  const dueDec7 = localWallTimeToUtc(2026, 12, 7, 9, 0, 'America/New_York');
-  const wokeDec22 = localWallTimeToUtc(2026, 12, 22, 10, 0, 'America/New_York');
-  const battleCatchup = evaluateDueSchedule({ series: 'battle_labs', nextDueAt: dueDec7, now: wokeDec22 });
-  assert.equal(battleCatchup.isDue, true);
-  assert.equal(battleCatchup.skippedCount, 2); // Dec 7 and Dec 14 skipped; Dec 21 caught up
-  assert.equal(battleCatchup.windowStart, localWallTimeToUtc(2026, 12, 14, 0, 0, 'America/New_York').toISOString());
-  assert.equal(battleCatchup.windowEnd, localWallTimeToUtc(2026, 12, 21, 0, 0, 'America/New_York').toISOString());
-  assert.equal(battleCatchup.nextDueAt, localWallTimeToUtc(2026, 12, 28, 9, 0, 'America/New_York').toISOString());
-  assert.equal(battleCatchup.uncoveredGap?.missedRuns, 2);
+  assert.equal(next.nextDueAt, '2026-11-06T14:00:00.000Z');
+  assert.equal(next.windowEnd, '2026-10-30T13:00:00.000Z');
+  assert.equal(next.windowStart, '2026-10-23T13:00:00.000Z');
+  const catchup = evaluateDueSchedule({
+    series: 'rumors', nextDueAt: '2026-12-17T13:30:00Z',
+    now: '2027-01-02T15:00:00Z', cadence: { day_of_week: 'THURSDAY', local_time: '08:30' },
+  });
+  assert.equal(catchup.skippedCount, 2);
+  assert.equal(catchup.windowEnd, '2026-12-31T13:30:00.000Z');
+  assert.equal(catchup.windowStart, '2026-12-24T13:30:00.000Z');
+  assert.equal(catchup.nextDueAt, '2027-01-07T13:30:00.000Z');
+  assert.equal(catchup.uncoveredGap.missedRuns, 2);
 });
 
-test('Research reuse verifies actual editorial window coverage across Monday overlap and downtime catch-up', () => {
-  // Monday 2026-12-07 08:30 EST General overlaps with Monday 09:00 EST Battle Labs ([Nov 30 00:00 EST, Dec 7 00:00 EST))
-  const mon0830 = localWallTimeToUtc(2026, 12, 7, 8, 30, 'America/New_York');
-  const mon0900 = localWallTimeToUtc(2026, 12, 7, 9, 0, 'America/New_York');
-  const genWin = computeGeneralWindow(mon0830, 'America/New_York');
-  const battleWin = computeBattleLabsWindow(mon0900, 'America/New_York');
-
-  const genOverlapCov = computeRequiredResearchCoverage({
-    series: 'general',
-    windowStart: genWin.windowStart,
-    windowEnd: genWin.windowEnd,
-    lateDiscoveryStart: genWin.lateDiscoveryStart,
-    now: mon0830,
-    overlappingBattleWindowStart: battleWin.windowStart,
-  });
-  // Must exceed 168h (176.5h + 1h buffer -> 178h) so prev Mon 00:00 EST is actually covered!
-  assert.equal(genOverlapCov.grokWindowHours, 178);
-  assert.equal(genOverlapCov.grokRequiredStart, '2026-11-30T05:00:00.000Z');
-  assert.equal(genOverlapCov.grokRequiredEnd, '2026-12-07T13:30:00.000Z');
-
-  // A naive 168h run at Mon 08:30 EST starts at Nov 30 08:30 EST (misses 8.5h of Battle Labs!) -> MUST NOT be reusable
-  const naive168Run = {
-    status: 'SUCCESS',
-    finished_at: mon0830.toISOString(),
-    window_start: new Date(mon0830.getTime() - 168 * 3600000).toISOString(),
-    window_end: mon0830.toISOString(),
+test('Research reuse checks actual window coverage and caps catch-up lookback', () => {
+  const cutoff = new Date('2026-12-11T14:00:00Z');
+  const window = computeEditorialWindow('battle_labs', cutoff);
+  const coverage = computeRequiredResearchCoverage({ ...window, now: cutoff });
+  assert.equal(coverage.grokWindowHours, 169);
+  const priorRun = {
+    status: 'SUCCESS', finished_at: '2026-12-11T13:50:00Z',
+    window_start: '2026-12-04T13:45:00Z', window_end: '2026-12-11T13:50:00Z',
   };
-  const battleCov = computeRequiredResearchCoverage({
-    series: 'battle_labs',
-    windowStart: battleWin.windowStart,
-    windowEnd: battleWin.windowEnd,
-    now: mon0900,
+  const reuse = run => isResearchRunReusable({
+    run, now: cutoff, requiredStart: coverage.grokRequiredStart, requiredEnd: coverage.grokRequiredEnd,
   });
-  assert.equal(
-    isResearchRunReusable({
-      run: naive168Run,
-      now: mon0900,
-      reuseTtlMinutes: 90,
-      requiredStart: battleCov.grokRequiredStart,
-      requiredEnd: battleCov.grokRequiredEnd,
-    }),
-    false
-  );
-
-  // Our 178h Monday-overlap run at Mon 08:30 EST covers [Nov 30 03:30Z, Dec 7 13:30Z] -> IS reusable at Mon 09:00 EST!
-  const overlap178Run = {
-    status: 'SUCCESS',
-    finished_at: mon0830.toISOString(),
-    window_start: new Date(mon0830.getTime() - genOverlapCov.grokWindowHours * 3600000).toISOString(),
-    window_end: mon0830.toISOString(),
-  };
-  assert.equal(
-    isResearchRunReusable({
-      run: overlap178Run,
-      now: mon0900,
-      reuseTtlMinutes: 90,
-      requiredStart: battleCov.grokRequiredStart,
-      requiredEnd: battleCov.grokRequiredEnd,
-    }),
-    true
-  );
-
-  // An early manual 48h run at 07:10 EST is within 90m TTL of 08:30 EST, but ends 80m before window_end -> MUST NOT be reused
-  const early0710 = localWallTimeToUtc(2026, 12, 7, 7, 10, 'America/New_York');
-  const earlyManualRun = {
-    status: 'SUCCESS',
-    finished_at: early0710.toISOString(),
-    window_start: new Date(early0710.getTime() - 48 * 3600000).toISOString(),
-    window_end: early0710.toISOString(),
-  };
-  const normalGenCov = computeRequiredResearchCoverage({
-    series: 'general',
-    windowStart: genWin.windowStart,
-    windowEnd: genWin.windowEnd,
-    lateDiscoveryStart: genWin.lateDiscoveryStart,
-    now: mon0830,
-  });
-  assert.equal(
-    isResearchRunReusable({
-      run: earlyManualRun,
-      now: mon0830,
-      reuseTtlMinutes: 90,
-      requiredStart: normalGenCov.grokRequiredStart,
-      requiredEnd: normalGenCov.grokRequiredEnd,
-    }),
-    false
-  );
-
-  // Downtime catch-up: laptop wakes Tue 09:00 EST to catch up Mon Battle Labs -> needs 202h lookback (not 168h!)
-  const tue0900 = localWallTimeToUtc(2026, 12, 8, 9, 0, 'America/New_York');
-  const catchupCov = computeRequiredResearchCoverage({
-    series: 'battle_labs',
-    windowStart: battleWin.windowStart,
-    windowEnd: battleWin.windowEnd,
-    now: tue0900,
-  });
-  assert.equal(catchupCov.grokWindowHours, 202);
-  assert.equal(catchupCov.grokCapped, false);
-  assert.equal(catchupCov.grokRequiredStart, '2026-11-30T05:00:00.000Z');
+  assert.equal(reuse(priorRun), true);
+  assert.equal(reuse({ ...priorRun, window_end: '2026-12-11T13:10:00Z' }), false);
+  assert.equal(reuse({ ...priorRun, window_start: '2026-12-04T15:10:00Z' }), false);
+  const late = computeRequiredResearchCoverage({ ...window, now: '2026-12-17T14:00:00Z' });
+  assert.equal(late.grokWindowHours, 240);
+  assert.equal(late.grokCapped, true);
 });
 
 test('X publish outcome classifier separates PUBLISHED, definitive 4xx FAILED, and ambiguous PUBLISH_UNKNOWN', () => {

@@ -1,9 +1,9 @@
 import { measureXText } from './x-text.mjs';
+import { getOpeningCaption, validateSeriesFormat } from './series-format.mjs';
 
 const ELIGIBLE_VERIFICATION_STATUSES = new Set([
   'confirmed',
   'credible_report',
-  'attributed_anecdote',
 ]);
 
 const PERMITTED_LIVE_RIGHTS = new Set(['permitted_primary', 'licensed_reuse']);
@@ -87,6 +87,7 @@ export function validateEditorialDraft(draftOutput, context) {
     maxWeightedChars = 2500,
     editorFeedback = null,
     requestedCharLimit = null,
+    openingCaption = null,
   } = context || {};
   const parsedCharLimit = requestedCharLimit || parseRequestedCharLimit(editorFeedback);
 
@@ -102,7 +103,7 @@ export function validateEditorialDraft(draftOutput, context) {
     }
   }
 
-  if (draftOutput.series !== 'general' && draftOutput.series !== 'battle_labs') {
+  if (!['general', 'weekend', 'rumors', 'battle_labs'].includes(draftOutput.series)) {
     errors.push(`Invalid series: ${draftOutput.series}`);
   }
 
@@ -122,13 +123,18 @@ export function validateEditorialDraft(draftOutput, context) {
 
   if (!Array.isArray(draftOutput.claim_map) || draftOutput.claim_map.length === 0) {
     errors.push('claim_map must be a non-empty array');
-  } else if (draftOutput.series === 'general' && draftOutput.claim_map.length > 12) {
-    errors.push('In Case You Missed AI exceeds the maximum of 12 stories');
   }
 
   if (errors.length > 0) {
     return { passed: false, errors, warnings };
   }
+
+  const series = draftOutput.series;
+  errors.push(...validateSeriesFormat({
+    series, text: draftOutput.text, claimMap: draftOutput.claim_map,
+    openingCaption: openingCaption ?? (['weekend', 'rumors'].includes(series)
+      ? getOpeningCaption(series, draftOutput.window_start, draftOutput.window_end) : null),
+  }));
 
   // Build lookup indexes of allowed events, claims, and evidence
   const eventMap = new Map();
@@ -143,7 +149,7 @@ export function validateEditorialDraft(draftOutput, context) {
     const permittedEvidenceIds = new Set();
     for (const e of evidenceList) {
       const eId = String(e.evidence_ref ?? e.id);
-      if (e.rights_class === 'blocked') continue;
+      if (e.rights_class === 'blocked' || e.rights_class === 'x_derived_restricted') continue;
       if (!allowFixtures && (e.is_fixture || e.rights_class === 'fixture_only')) continue;
       permittedEvidenceIds.add(eId);
       if (e.authorized_source_ref) allowedUrls.add(e.authorized_source_ref);
@@ -175,8 +181,9 @@ export function validateEditorialDraft(draftOutput, context) {
       continue;
     }
 
-    if (!ELIGIBLE_VERIFICATION_STATUSES.has(ev.verification_status ?? ev.status)) {
-      errors.push(`Event ${key} has ineligible verification status: ${ev.verification_status ?? ev.status}`);
+    const status = ev.verification_status ?? ev.status;
+    if (series === 'rumors' ? status !== 'attributed_anecdote' : !ELIGIBLE_VERIFICATION_STATUSES.has(status)) {
+      errors.push(`Event ${key} has ineligible verification status: ${status}`);
     }
 
     const rights = ev.rights_status;

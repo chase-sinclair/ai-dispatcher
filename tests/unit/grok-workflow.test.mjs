@@ -40,6 +40,20 @@ test('Grok pass failures retain usage and successful sibling coverage', () => {
   }
 });
 
+test('Rumors exploratory pass asks for attributable single-source leads from a week', () => {
+  const result = runNode('Build Pass A & B Requests', {
+    'Check Config & Reserve Budget': {
+      research_focus: 'rumors', run_curated: false,
+      window_start: '2026-12-03T15:00:00Z', window_end: '2026-12-10T15:00:00Z',
+    },
+  });
+  assert.equal(result.window.windowHours, 168);
+  assert.equal(result.pass_a_payload, null);
+  assert.deepEqual(result.pass_b_payload.tools.map(tool => tool.type), ['x_search']);
+  assert.match(result.pass_b_payload.input[0].content, /single-source report/);
+  assert.match(result.pass_b_payload.input[0].content, /Do not require official or independent confirmation/);
+});
+
 test('social candidate URLs cannot enter the open-ended fetch branch', () => {
   const result = runNode('Prepare Candidate URL Fetches', {
     'Check Config & Reserve Budget': {},

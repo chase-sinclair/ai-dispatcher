@@ -1,6 +1,6 @@
 {
   "_notice": "Grok social intelligence configuration. The live 01b workflow reads dispatcher.runtime_config.",
-  "version": "2.1",
+  "version": "2.2",
   "curated_search_enabled": false,
   "models": {
     "pass_a_curated": "grok-4.20-0309-non-reasoning",
@@ -10,7 +10,13 @@
   "window": {
     "rolling_hours": 48,
     "weekly_catchup_max_hours": 168,
-    "clock_skew_future_minutes": 5
+    "clock_skew_future_minutes": 5,
+    "rumors_hours": 168
+  },
+  "rumor_research": {
+    "focus": "Attributable speculation, original reports, public code and other checkable artifacts",
+    "curated_search": false,
+    "paid_web_discovery": false
   },
   "retention": {
     "store_xai_responses": false,

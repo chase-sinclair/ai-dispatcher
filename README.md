@@ -2,17 +2,19 @@
 
 Local-first, human-supervised AI editorial pipeline for **@TheAIDispatcher** on X.
 
-**Promise:** Keep up with the AI industry in two minutes, without spending all day on X—through two recurring editorial series reviewed and explicitly approved on Telegram before anything is published.
+**Promise:** Keep up with the AI industry in two minutes through four recurring editions, reviewed in Telegram before publication.
 
 The first public edition launched manually on December 5, 2026. The project is in **M6 — Live Operations & Audience Growth** with live API publishing and unattended scheduling paused. See the [launch log](docs/LAUNCH_EDITORIAL.md#december-5-manual-launch).
 
 ## Quick Overview
 
-- **Series 1 — In Case You Missed AI:** Broad 48-hour AI digest every two calendar days at `08:30 America/New_York`.
-- **Series 2 — AI Battle Labs:** Competitive weekly recap every Monday at `09:00 America/New_York` covering `[prev Mon 00:00 ET, current Mon 00:00 ET)`.
+- **Monday · Weekend AI News** covers Friday through the Monday research cutoff.
+- **Wednesday · In Case You Missed AI** covers a rolling 72 hours.
+- **Thursday · AI Rumors** covers recent attributable speculation when enough worthwhile leads are available.
+- **Friday · AI Battle Labs** compares the competitive changes that mattered over the preceding seven days. All dates use Eastern Time. See the [M6 operating guide](docs/M6_EDITORIAL_OPERATIONS.md).
 - **Editorial & Research Architecture (ADR-009 / ADR-010 / ADR-011):**
-  - *Research:* Official primary RSS/Atom/GitHub feeds (`01`, 6h idle poll + pre-draft) + isolated Grok social intelligence (`01b`, `grok-4.20-0309`, 90m overlap reuse & Monday 168h optimization) with non-grounded Gemini (`gemini-3.8-flash`) independent claim verification and physical restricted-lead firewall.
-  - *Editorial (Configurable Option B Routing):* Anthropic Claude Opus 5.5 (`claude-opus-5-5`, `effort: "low"`) for General AI News and AI Battle Labs initial drafts; Claude Sonnet 5.5 (`claude-sonnet-5-5`, `effort: "low"`) for fast Telegram interactive revisions — with 1 bounded QA corrective retry and fail-closed `Retry feedback` / `Restore vN` recovery.
+  - *Research:* The 18 direct sources and Gemini verification (`01`), exploratory Grok (`01b`), and rights-permitted editor-reviewed evidence for Rumors. Reuse eligible evidence across overlapping windows.
+  - *Editorial:* Claude Opus 5.5 for initial drafts and Claude Sonnet 5.5 for Telegram revisions. One draft pipeline serves all four series.
   - *Unattended Scheduling:* `06 - Editorial Scheduler` (`America/New_York` DST-safe due evaluation, single-window downtime catch-up, atomic leases, Telegram `/pause`, `/resume`, and `/spend` controls).
 - **Editorial Control Plane:** Private Telegram bot (local dev via `getUpdates` polling; production via authenticated HTTPS webhook).
 - **Orchestration:** Isolated local n8n v3.4.1 on `http://localhost:5679` (Docker project `ai-dispatcher`, completely isolated from `signalpulse-n8n` on `5678`).

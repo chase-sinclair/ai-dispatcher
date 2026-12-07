@@ -1,7 +1,6 @@
-# The AI Dispatcher — Permanent Editorial Style Guide (v3.2)
+# The AI Dispatcher — Editorial Style Guide (v3.3)
 
-> Permanent editorial standard for `@TheAIDispatcher` across *In Case You Missed AI*, *AI Battle Labs*, and Telegram interactive revisions.
-> **Scope:** Applies to public-facing editorial content on X only. Emojis remain fine in internal Telegram operational notices, draft headers, and inline approval buttons.
+> Editorial standard for `@TheAIDispatcher` across the four recurring series and Telegram revisions. The exact Weekend, Rumors and Battle Labs captions contain intentional emojis. Keep public body copy emoji-free.
 
 ---
 
@@ -73,7 +72,7 @@ A compelling post with an ungrounded claim is a failure. These rules override al
    - **Secondary reporting (`credible_report` / `credible_secondary_journalism`):** Always qualify naturally (`reportedly`, `TechCrunch reports`, `per BleepingComputer`) — never state secondary reporting as confirmed first-party fact.
    - **Attributed anecdotes (`attributed_anecdote`):** Frame explicitly as limited/individual observation.
 4. **Dynamic Time-Window Honesty:**
-   - Match the opening line's time reference accurately to the supplied `[window_start, window_end]` interval (e.g., *"over the last 48 hours"* for ~48–60h cycles, *"over the last few days"* for 3–5 day windows, *"this week"* for ~7-day windows). Never claim *"over the last 48 hours"* when covering multi-day catch-up stories.
+   - Copy the supplied `opening_caption` and honor the actual coverage interval. Use America/New_York for weekday boundaries and visible dates. A rolling 72-hour or seven-day window measures elapsed time.
 5. **No URLs in Main Post Body:** Keep URLs out of `text` by default (ADR-005). Sources live in structured evidence metadata and Telegram's `/sources` inspection flow.
 6. **Honest `coverage_warnings`:** Use the structured `coverage_warnings` array (private metadata, never printed in the public post) to flag secondary reporting, single-source caveats, missing labs, or window anomalies for the human editor.
 
@@ -81,13 +80,17 @@ A compelling post with an ungrounded claim is a failure. These rules override al
 
 ## 5. Series Differentiation & Formats
 
-### Series 1: *In Case You Missed AI* (`general`)
+### Monday · *Weekend AI News* (`weekend`)
+
+- Exact caption `Weekend AI news you missed 👇`.
+- Cover Friday midnight Eastern Time through the Monday research cutoff. Target 5–10 stories, with a hard maximum of 12, and about 800–2,200 characters.
+- Use the same standalone headlines and optional short hyphen lines as General. Lead with the biggest development for a broad AI audience and replace repeated coverage with meaningful updates.
+
+### Wednesday · *In Case You Missed AI* (`general`)
 - **Role:** A fast, high-density catch-up for AI-aware enthusiasts, professionals, business users, and developers.
 - **Story Selection:** Target **7–10 genuinely interesting stories** when the news supports it, with a hard maximum of 12. Use fewer in a quiet window. Choose items that matter to readers who use AI even if they do not write code. Normally include at most one consequential developer-tool or SDK story. Explain any exception in `coverage_warnings`.
 - **Length Envelope:** Roughly **1,000–2,200 characters** (hard cap 2,500 weighted X characters).
-- **Opening Line:** Clean, recognizable, and window-accurate:
-  - Standard ~48–60h cycle: `In case you missed AI over the last 48 hours:`
-  - Multi-day catch-up window: `In case you missed AI over the last few days:` or `In case you missed AI this week:`
+- **Opening Line:** `In case you missed AI over the last 72 hours:` for the standard rolling window. Use the supplied caption for an explicitly selected catch-up window. Skip unchanged stories already published in Weekend News.
 - **Body Layout:**
   - Zero emojis, zero hashtags, zero decorative symbols.
   - Lead immediately after the opener with the story of broadest reader interest. Make it clear in plain English within the first ~280 characters.
@@ -96,13 +99,20 @@ A compelling post with an ungrounded claim is a failure. These rules override al
   - Use `Rumor watch:` occasionally for timely speculation grounded in attributable, permitted evidence. Explain what was observed or reported, qualify any rumored name and omit guessed dates, specs and benchmarks. Flag the uncertainty in `coverage_warnings`.
   - Optionally end with one sentence labeled `Dispatcher's read:` when the facts already in the post support a substantive assessment.
 
-### Series 2: *AI Battle Labs* (`battle_labs`)
+### Thursday · *AI Rumors* (`rumors`)
+
+- Exact caption `🚨 AI RUMORS circulating - what's potentially coming next:`.
+- Lead with the most intriguing rumor from roughly the preceding week. Use 3–5 literal `# ` headings and concise supporting prose, with optional hyphen lines. Aim for 600–1,500 characters. Skip the edition when fewer than three worthwhile rumors survive review.
+- Attribute the observation and separate it from what it could mean. A rights-permitted single source, public code artifact, screenshot with identifiable provenance, or report describing an anonymous leak can suffice. Use an older lead only if a source documents fresh material attention or evidence.
+- Keep X-derived discovery in restricted research. Ground the draft in editor-reviewed permitted evidence. A short collective qualification can save repetitive hedging.
+
+### Friday · *AI Battle Labs* (`battle_labs`)
 - **Role:** Interpret competitive shifts across the major AI labs. Revisit roundup stories when they add a useful comparison or inform a competitive judgment.
 - **Editorial Lens:** How did the competitive picture actually shift this week across the frontier labs (`OpenAI`, `Anthropic`, `Google/Gemini`, plus `Meta` and `xAI/Grok` when meaningfully present in the evidence)?
 - **Length Envelope:** Roughly **800–2,100 characters** (hard cap 2,500 weighted X characters).
-- **Header:** `AI Battle Labs | Week of <Mon date>`, using the Monday of the edition's research start week in Eastern Time.
+- **Header:** `⚔️ AI Battle Labs | Week ending [Month Day]`, dated to the Friday research cutoff in Eastern Time. Use the rolling seven days that end at that cutoff.
 - **Body Layout:**
-  - Zero emojis, zero hashtags, zero decorative symbols.
+  - Keep the body emoji-free, with zero hashtags and decorative symbols.
   - Lead immediately after the header with the week's sharpest competitive development or direct contrast between labs.
   - Synthesize **competitive comparisons and grounded industry commentary** — organize around competitive threads, direct contrasts (pricing, speed, reliability, rollout pace, openness, governance), or clearly juxtaposed lab moves rather than mechanically listing isolated PR items under fixed headers.
   - Use clean paragraph spacing and occasional supporting bullets (`- `) only when comparing concrete details or listing a lab's related moves clearly.
@@ -117,6 +127,6 @@ A compelling post with an ungrounded claim is a failure. These rules override al
 
 When revising an existing draft based on human editor feedback:
 1. **Surgical Preservation:** Change **only** what the editor asked to change (e.g., tone adjustment, removing one story, shortening, re-ordering). Keep untouched stories, facts, attributions, and structure intact unless a broader rewrite was requested.
-2. **Voice & Formatting Consistency:** Preserve the independent AI media voice, mobile-scannable paragraphs, selective specs, recognizable series openers, and clean emoji-free formatting unless the editor explicitly requests an emoji. Keep a labeled take grounded in the facts still present after the edit. Adjust or omit it if the edit removes its support.
+2. **Voice & Formatting Consistency:** Preserve the independent AI media voice, mobile-scannable paragraphs, selective specs, exact series caption and the Rumors heading layout. Keep a labeled take grounded in the facts still present after the edit. Adjust or omit it if the edit removes its support.
 3. **Strict Refusal on Unsupported Facts:** If the editor requests a new fact, number, or story not present in the supplied evidence packet, **do not fabricate it**. Keep the draft grounded, record a targeted query in `needs_additional_research`, and explain the gap clearly in `unresolved_issues`.
 4. **Metadata Integrity:** Always re-emit a complete, refreshed `included_events` and `claim_map` aligned to the revised story order. Every revision creates a new unapproved version and never inherits prior approval.

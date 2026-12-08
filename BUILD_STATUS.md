@@ -1,6 +1,6 @@
 # Build Status — The AI Dispatcher
 
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-08
 
 **Current Phase:** M6 — Live Operations & Audience Growth. The owner manually published the first public *In Case You Missed AI* edition on December 5 after Draft #27 v4 passed QA and its Telegram dry-run rehearsal succeeded. The [launch log](docs/LAUNCH_EDITORIAL.md#december-5-manual-launch) records the post and full-text comparison.
 
@@ -11,6 +11,8 @@
 **Unattended Scheduling:** **PAUSED** globally and for all four series. The [manual pilot](docs/M6_EDITORIAL_OPERATIONS.md) runs Weekend News Monday, In Case You Missed AI Wednesday, AI Rumors Thursday and Battle Labs Friday in Eastern Time.
 
 **Active Editorial Routing (Style Guide v3.3):** `claude-opus-5-5` drafts all four editions. Weekend and General share `general-writer:3.4.0`. Rumors uses `rumor-writer:1.0.0` and Battle Labs uses `battle-writer:3.3.0`. Telegram revisions use `claude-sonnet-5-5` (`revision:2.4.0`).
+
+**AI Rumors research decision:** The four isolated Grok-only trials are complete. V3 is the selected architecture. Production implementation is pending clarification of data-handling and commercial publication permissions. [Trial results and production proposal](docs/GROK_RUMORS_PRODUCTION_PROPOSAL.md).
 
 **Runtime:** Migration 013 adds the revised schedule and series-specific eligibility. The launch edition is registered for repeat suppression while its immutable dry-run receipt stays intact.
 
@@ -75,7 +77,7 @@
    - Preflight and the launch Telegram rehearsal are complete. Draft #27 is terminal as `DRY_RUN_COMPLETE`, with one immutable receipt and no claimable publish job.
    - The first supervised API write and exact readback await clarification of X's automated-account requirements and separate owner authorization.
 2. **M6 — Live Operations & Audience Growth (Active)**
-   - Run the first Weekend and Rumors trials after spend approval, then use the four-series manual pilot to measure audience response through native X metrics and manual engagement. Track cost per useful story and published edition against the $15 all-in target and $20 planning ceiling.
+   - Use the manual pilot to measure audience response through native X metrics and manual engagement. Track cost per useful story and published edition against the $15 all-in target and $20 planning ceiling.
    - **Logged Future Research Quality Improvement (Backlog, not expanding M5):** During M5 pre-launch review (2026-12-02), `anthropic-delays-next-model-pretraining` and `hugging-face-fall-2026-state-of-open-source-report` were initially surfaced via secondary journalism (`techcrunch.com`, `aiholics.com`) even though canonical primary sources existed (`https://darioamodei.com/post/we-must-pace-the-frontier-part-2`, `https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026`). Track primary-source resolution / expanded first-party blog feeds as a future research quality improvement.
 3. **M7 — Production Migration & Deployment (Planned):**
    - Owner-approved VPS/host, HTTPS reverse proxy, Telegram webhook swap, backup/restore drill, disable local `06 - Editorial Scheduler` before cutover, dry-run verify on production before enabling live publishing.
